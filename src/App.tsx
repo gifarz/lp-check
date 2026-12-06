@@ -2,17 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUpRight,
-  ChartLineUp,
-  Coins,
-  Cpu,
-  Database,
   Flame,
-  Gauge,
-  Key,
   Play,
-  Scales,
-  ShieldCheck,
-  TerminalWindow,
+  X,
 } from '@phosphor-icons/react';
 import { ArchitecturalSceneCanvas } from './components/ArchitecturalSceneCanvas';
 import { ForegroundMonoliths } from './components/ForegroundMonoliths';
@@ -39,16 +31,23 @@ import { formatUsd } from './lib/ilMath';
 import type { ApiTraceEntry, DexPool, GlobalMarketSnapshot } from './types/cmc';
 
 const DISPLAY_WORD = ['L', 'I', 'Q', 'U', 'I', 'D'];
-const NAV_ITEMS = ['Stage', 'Pools', 'Simulator', 'API Proof', 'CMC Key'] as const;
+const NAV_ITEMS = ['Overview', 'Pools', 'Simulator'] as const;
+const CHAIN_SHORTCUTS = [
+  { slug: 'ethereum', label: 'ETH' },
+  { slug: 'solana', label: 'SOL' },
+  { slug: 'base', label: 'BASE' },
+  { slug: 'arbitrum', label: 'ARB' },
+] as const;
 
 export default function App() {
   const [stageState, setStageState] = useState<1 | 2>(1);
   const [isPre, setIsPre] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
 
-  const [pools, setPools] = useState<DexPool[]>(FALLBACK_POOLS);
+  const [featuredPools, setFeaturedPools] = useState<DexPool[]>(FALLBACK_POOLS);
   const [poolsLive, setPoolsLive] = useState(false);
   const [selectedPool, setSelectedPool] = useState<DexPool>(FALLBACK_POOLS[0]);
+  const [initialNetwork, setInitialNetwork] = useState<string>('all');
   const [globalMetrics, setGlobalMetrics] = useState<GlobalMarketSnapshot>({
     defiVolume24h: 11_420_000_000,
     defiMarketCap: 128_900_000_000,
@@ -67,6 +66,7 @@ export default function App() {
 
   const [simulatorOpen, setSimulatorOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Refs for Forge Gate exact Web Animations API choreography
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -100,11 +100,11 @@ export default function App() {
   const loadLiveData = useCallback(async () => {
     const [health, poolRes, globalRes] = await Promise.all([
       checkApiHealth(),
-      fetchTopDexPools(),
+      fetchTopDexPools('all'),
       fetchGlobalSnapshot(),
     ]);
     setApiHealth({ hasEnvKey: health.hasEnvKey, mode: health.mode });
-    setPools(poolRes.pools);
+    setFeaturedPools(poolRes.pools);
     setPoolsLive(poolRes.isLive);
     if (poolRes.pools.length > 0) {
       setSelectedPool(poolRes.pools[0]);
@@ -195,7 +195,7 @@ export default function App() {
       { delay: base + 40, duration: 1700, easing: QOUT }
     );
 
-    // Hero title & body masked reveals
+    // Hero title, body & CTA masked reveals
     animateEl(
       heroTitleSpanRef.current,
       [
@@ -304,10 +304,10 @@ export default function App() {
       if (cancelCameraRef.current) cancelCameraRef.current();
 
       stateRef.current = target;
+      setStageState(target);
 
       if (reducedMotion) {
         cameraProgressRef.current = target === 2 ? 1 : 0;
-        setStageState(target);
         return;
       }
 
@@ -391,15 +391,8 @@ export default function App() {
         animateEl(s2ArrowRef.current, glideIn, { delay: 180 + 100, duration: 1800, easing: 'linear' });
         animateEl(s2CardRefs.current[1], glideIn, { delay: 180 + 150, duration: 1800, easing: 'linear' });
         animateEl(s2CardRefs.current[2], glideIn, { delay: 180 + 300, duration: 1800, easing: 'linear' });
-
-        // 4. Settle at 2300ms
-        window.setTimeout(() => {
-          if (stateRef.current === 2) setStageState(2);
-        }, 2300);
       } else {
         // State 2 -> State 1 Reverse
-        setStageState(1);
-
         // 1. Section 2 Out (mirrored curve, bottom items lead)
         const glideOut = buildGlideSettleKeyframes('out', vh);
         animateEl(s2BodyRef.current, glideOut, { delay: 0, duration: 1800, easing: 'linear' });
@@ -419,9 +412,9 @@ export default function App() {
     [commitAllAnimations, reducedMotion, runHeroEntrance]
   );
 
-  // Wheel, Touch, and Keyboard discrete navigation (disabled when Workbench or Drawer is open)
+  // Wheel, Touch, and Keyboard discrete navigation (disabled when Workbench, Drawer, or Mobile Menu is open)
   useEffect(() => {
-    if (simulatorOpen || inspectorOpen) return;
+    if (simulatorOpen || inspectorOpen || mobileMenuOpen) return;
 
     const onWheel = (e: WheelEvent) => {
       if (Math.abs(e.deltaY) <= 4) return;
@@ -466,31 +459,31 @@ export default function App() {
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [inspectorOpen, simulatorOpen, transitionToState]);
+  }, [inspectorOpen, mobileMenuOpen, simulatorOpen, transitionToState]);
 
-  const openPoolInSimulator = (pool: DexPool) => {
+  const openPoolInSimulator = (pool: DexPool, networkSlug = 'all') => {
+    setInitialNetwork(networkSlug);
     setSelectedPool(pool);
     setSimulatorOpen(true);
   };
 
-  const featuredPools = pools.slice(0, 3);
-
-  const handleNavClick = (item: (typeof NAV_ITEMS)[number]) => {
-    if (item === 'Stage') transitionToState(1);
-    if (item === 'Pools') transitionToState(2);
-    if (item === 'Simulator') setSimulatorOpen(true);
-    if (item === 'API Proof' || item === 'CMC Key') setInspectorOpen(true);
+  const openChainInSimulator = (networkSlug: string) => {
+    setInitialNetwork(networkSlug);
+    setSimulatorOpen(true);
   };
 
-  const glyphIcons = [
-    { icon: Scales, label: 'Impermanent Loss Math', action: () => setSimulatorOpen(true) },
-    { icon: ChartLineUp, label: 'Historical OHLCV Replay', action: () => setSimulatorOpen(true) },
-    { icon: Coins, label: 'Live DEX Pools', action: () => transitionToState(2) },
-    { icon: Gauge, label: 'Concentrated Liquidity', action: () => setSimulatorOpen(true) },
-    { icon: Database, label: 'CMC DEX v4 API', action: () => setInspectorOpen(true) },
-    { icon: ShieldCheck, label: 'Verifiable Responses', action: () => setInspectorOpen(true) },
-    { icon: Cpu, label: 'Zero Slippage Audit', action: () => setSimulatorOpen(true) },
-  ];
+  const topThreePools = featuredPools.slice(0, 3);
+  const heroPreviewPool = featuredPools[0] || FALLBACK_POOLS[0];
+
+  const handleNavClick = (item: (typeof NAV_ITEMS)[number]) => {
+    setMobileMenuOpen(false);
+    if (item === 'Overview') transitionToState(1);
+    if (item === 'Pools') transitionToState(2);
+    if (item === 'Simulator') {
+      setInitialNetwork('all');
+      setSimulatorOpen(true);
+    }
+  };
 
   return (
     <>
@@ -528,7 +521,7 @@ export default function App() {
           <ForegroundMonoliths leftRef={monolithLRef} rightRef={monolithRRef} />
         </div>
 
-        {/* 4. Stationary Top Header */}
+        {/* 4. Stationary Top Header (3 Clean Destinations + 1 API Status Pill) */}
         <header className="fg-header">
           <button
             type="button"
@@ -553,7 +546,7 @@ export default function App() {
                       navBtnRefs.current[idx] = el;
                     }}
                     className={
-                      (item === 'Stage' && stageState === 1) ||
+                      (item === 'Overview' && stageState === 1) ||
                       (item === 'Pools' && stageState === 2)
                         ? 'is-active'
                         : ''
@@ -572,7 +565,7 @@ export default function App() {
               type="button"
               className="fg-status-pill"
               onClick={() => setInspectorOpen(true)}
-              title="Open CoinMarketCap Live API Inspector"
+              title="Inspect live CoinMarketCap API calls and manage your API key"
             >
               <span
                 style={{
@@ -582,15 +575,16 @@ export default function App() {
                   background: poolsLive || globalMetrics.isLive ? '#0D9488' : '#D97706',
                 }}
               />
-              {apiHealth.mode === 'pro' ? 'CMC PRO' : 'KEYLESS'} · {traces.length} calls
+              {apiHealth.mode === 'pro' ? 'CMC PRO' : 'Connect CMC Key'} · {traces.length}
             </button>
 
             <button
               ref={menuBtnRef}
               type="button"
               className="fg-menu-btn"
-              onClick={() => setInspectorOpen(true)}
-              aria-label="Open API settings and trace drawer"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileMenuOpen}
             >
               <span />
               <span />
@@ -598,18 +592,51 @@ export default function App() {
           </div>
         </header>
 
-        {/* 5. Stationary Left Vertical Glyph Column (7 Phosphor Icons) */}
-        <aside ref={glyphColRef} className="fg-glyphs" aria-label="Quick tools">
-          {glyphIcons.map(({ icon: Icon, label, action }) => (
+        {/* Mobile Navigation Sheet (Only on narrow screens) */}
+        {mobileMenuOpen && (
+          <div
+            className="fixed inset-0 z-30 flex flex-col bg-[#F3F5F8]/95 p-6 backdrop-blur-lg"
+            role="dialog"
+            aria-label="Mobile Navigation"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-[#0B1320]">Navigation</span>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg border border-slate-300 bg-white p-2 text-slate-700"
+                aria-label="Close navigation menu"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="mt-8 flex flex-col gap-3">
+              {NAV_ITEMS.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => handleNavClick(item)}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-base font-semibold text-[#0B1320]"
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 5. Stationary Left Vertical Chain Quick-Jump Rail (4 Distinct Chains) */}
+        <aside ref={glyphColRef} className="fg-glyphs" aria-label="Jump to chain pools">
+          {CHAIN_SHORTCUTS.map(({ slug, label }) => (
             <button
-              key={label}
+              key={slug}
               type="button"
               className="fg-glyph-item"
-              onClick={action}
-              title={label}
-              aria-label={label}
+              onClick={() => openChainInSimulator(slug)}
+              title={`Open ${label} DEX pools in Simulator`}
+              aria-label={`Open ${label} DEX pools in Simulator`}
             >
-              <Icon size={17} weight="duotone" />
+              {label}
             </button>
           ))}
         </aside>
@@ -627,7 +654,7 @@ export default function App() {
 
             <p className="fg-hero-body fg-mask">
               <span ref={heroBodySpanRef}>
-                Replay any decentralized liquidity pool against real CoinMarketCap historical data.
+                Replay any decentralized liquidity pool against real CoinMarketCap market data.
                 Measure exact Impermanent Loss against collected trading fees before deploying capital.
               </span>
             </p>
@@ -636,32 +663,27 @@ export default function App() {
               <button
                 type="button"
                 className="fg-btn-primary"
-                onClick={() => setSimulatorOpen(true)}
+                onClick={() => {
+                  setInitialNetwork('all');
+                  setSimulatorOpen(true);
+                }}
               >
                 Launch LP Replay
                 <ArrowUpRight size={16} weight="bold" />
               </button>
-              <button
-                type="button"
-                className="fg-status-pill"
-                onClick={() => setInspectorOpen(true)}
-              >
-                <Key size={13} />
-                {apiHealth.mode === 'pro' ? 'API Key Connected' : 'Connect CMC Key'}
-              </button>
             </div>
           </section>
 
-          {/* Top-Right Live Replay Preview Card (Forge Gate Video Card Slot) */}
+          {/* Top-Right Live Replay Preview Card */}
           <button
             ref={previewCardRef}
             type="button"
             className="fg-preview-card text-left"
-            onClick={() => openPoolInSimulator(selectedPool)}
+            onClick={() => openPoolInSimulator(heroPreviewPool)}
           >
             <div className="flex items-center justify-between">
               <span className="font-mono-data text-[10px] font-semibold uppercase tracking-wider text-[#1B56B8]">
-                Live Pool Replay
+                Top Volume Pool
               </span>
               <span
                 ref={playIconRef}
@@ -670,19 +692,19 @@ export default function App() {
                 <Play size={12} weight="fill" />
               </span>
             </div>
-            <div className="mt-2 text-sm font-semibold text-[#0B1320]">{selectedPool.name}</div>
+            <div className="mt-2 text-sm font-semibold text-[#0B1320]">{heroPreviewPool.name}</div>
             <div className="text-[11px] text-slate-500">
-              {selectedPool.dexName} · {selectedPool.networkName}
+              {heroPreviewPool.dexName} · {heroPreviewPool.networkName}
             </div>
             <div className="font-mono-data mt-3 flex items-baseline justify-between border-t border-slate-200 pt-2 text-xs">
               <span className="font-semibold text-teal-700">
-                {selectedPool.estimatedApr.toFixed(1)}% Est. APR
+                {heroPreviewPool.estimatedApr.toFixed(1)}% Est. APR
               </span>
-              <span className="text-slate-500">{formatUsd(selectedPool.liquidityUsd, true)} TVL</span>
+              <span className="text-slate-500">{formatUsd(heroPreviewPool.liquidityUsd, true)} TVL</span>
             </div>
           </button>
 
-          {/* Bottom 4 Numbered Captions (Live CMC Market Metrics) */}
+          {/* Bottom 4 Numbered Captions on Solid Frosted Porcelain Cards */}
           <div className="fg-captions">
             <div className="fg-caption-item">
               <div
@@ -729,8 +751,12 @@ export default function App() {
                 }}
                 className="fg-caption-inner"
               >
-                <div className="fg-caption-num">{pools.length} Pools</div>
-                <div className="fg-caption-label">04 · Live DEX liquidity pairs indexed</div>
+                <div className="fg-caption-num">
+                  {featuredPools.length} {featuredPools.length === 1 ? 'Pool' : 'Pools'}
+                </div>
+                <div className="fg-caption-label">
+                  04 · {poolsLive ? 'Live CMC DEX v4 pairs' : 'Indexed DEX liquidity pairs'}
+                </div>
               </div>
             </div>
           </div>
@@ -746,14 +772,17 @@ export default function App() {
             </h2>
             <p ref={s2BodyRef} className="fg-s2-body">
               Select any live decentralized pool to simulate full range or concentrated liquidity
-              against real CoinMarketCap OHLCV candles. Inspect exact fee income, days in range,
-              and net alpha versus 50/50 HODL.
+              against CoinMarketCap market data. Inspect exact fee income, days in range, and net
+              alpha versus 50/50 HODL.
             </p>
             <button
               ref={s2ArrowRef}
               type="button"
               className="fg-s2-arrow"
-              onClick={() => setSimulatorOpen(true)}
+              onClick={() => {
+                setInitialNetwork('all');
+                setSimulatorOpen(true);
+              }}
             >
               Open Full Simulator
               <ArrowUpRight size={18} weight="bold" className="text-[#1B56B8]" />
@@ -761,7 +790,7 @@ export default function App() {
           </div>
 
           <div className="fg-s2-cards">
-            {featuredPools.map((pool, idx) => (
+            {topThreePools.map((pool, idx) => (
               <button
                 key={pool.id}
                 ref={(el) => {
@@ -771,7 +800,6 @@ export default function App() {
                 className="fg-pool-card"
                 onClick={() => openPoolInSimulator(pool)}
               >
-                {/* Subtle geometric architectural art layer that zooms 1.05x on hover (.9s ease-out) */}
                 <div className="fg-pool-card-art" aria-hidden="true">
                   <svg
                     viewBox="0 0 240 280"
@@ -817,7 +845,7 @@ export default function App() {
                         className={idx === 1 ? 'text-teal-600' : 'text-[#1B56B8]'}
                       />
                     </div>
-                    <div className="mt-3 text-base font-semibold text-[#0B1320]">{pool.name}</div>
+                    <div className="mt-2.5 text-base font-semibold text-[#0B1320]">{pool.name}</div>
                     <div className="text-xs text-slate-500">{pool.dexName}</div>
                   </div>
 
@@ -828,7 +856,7 @@ export default function App() {
                     <div className="text-[11px] font-medium text-slate-500">
                       Est. Fee APR · TVL {formatUsd(pool.liquidityUsd, true)}
                     </div>
-                    <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#0B1320]">
+                    <div className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-[#0B1320]">
                       Replay Pool
                       <ArrowUpRight size={14} />
                     </div>
@@ -852,7 +880,7 @@ export default function App() {
               transition: 'transform 0.4s ease',
             }}
           />
-          {stageState === 1 ? 'Scroll to inspect live pools' : 'Scroll up for Hero stage'}
+          {stageState === 1 ? 'Scroll to inspect live pools' : 'Scroll up for Overview'}
         </button>
       </div>
 
@@ -860,13 +888,9 @@ export default function App() {
       <SimulatorWorkbench
         open={simulatorOpen}
         onClose={() => setSimulatorOpen(false)}
-        pools={pools}
-        selectedPool={selectedPool}
-        onSelectPool={setSelectedPool}
-        onPoolsLoaded={(nextPools, live) => {
-          setPools(nextPools);
-          setPoolsLive(live);
-        }}
+        initialPools={featuredPools}
+        initialPool={selectedPool}
+        initialNetwork={initialNetwork}
         onOpenInspector={() => setInspectorOpen(true)}
       />
 

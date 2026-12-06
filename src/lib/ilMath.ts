@@ -217,7 +217,7 @@ export function formatUsd(n: number, compact = false): string {
   if (abs >= 1000) {
     return `${sign}$${abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
-  if (abs >= 1) {
+  if (abs >= 0.01 || abs === 0) {
     return `${sign}$${abs.toFixed(2)}`;
   }
   return `${sign}$${abs.toFixed(5)}`;

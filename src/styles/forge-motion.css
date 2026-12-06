@@ -117,18 +117,16 @@ body,
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(56 * var(--s) + var(--mb) * 0.6);
+  bottom: calc(68 * var(--s) + var(--mb) * 0.55);
   display: flex;
   justify-content: center;
   align-items: baseline;
   font-family: 'Geist', sans-serif;
-  font-size: calc(272 * var(--s));
+  font-size: calc(228 * var(--s));
   font-weight: 700;
   line-height: 0.84;
-  letter-spacing: -0.045em;
-  color: var(--ink);
-  opacity: 0.92;
-  transform: scaleX(1.04);
+  letter-spacing: -0.04em;
+  color: rgba(11, 19, 32, 0.14);
   z-index: 1;
   will-change: transform;
 }
@@ -256,16 +254,14 @@ body,
 }
 
 .fg-menu-btn {
-  width: calc(36 * var(--u));
-  min-width: 34px;
-  height: calc(36 * var(--u));
-  min-height: 34px;
-  display: flex;
+  width: 36px;
+  height: 36px;
+  display: none;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 6px;
-  background: rgba(255, 255, 255, 0.78);
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.9);
   border: 1px solid var(--ink-18);
   border-radius: 10px;
   cursor: pointer;
@@ -290,39 +286,44 @@ body,
   transition: transform 0.45s var(--ease-b7);
 }
 
-/* Stationary Left Vertical Glyph Column (7 icons) */
+/* Stationary Left Vertical Chain Quick-Jump Rail (4 chains) */
 .fg-glyphs {
   position: fixed;
-  left: calc(44 * var(--u));
+  left: calc(40 * var(--u));
   top: 50%;
   transform: translateY(-50%);
   z-index: 15;
   display: flex;
   flex-direction: column;
-  gap: calc(18 * var(--u));
+  gap: 8px;
   will-change: transform, opacity;
 }
 
 .fg-glyph-item {
-  width: calc(28 * var(--u));
-  min-width: 24px;
-  height: calc(28 * var(--u));
-  min-height: 24px;
-  display: grid;
-  place-items: center;
-  color: var(--ink);
-  opacity: 0.68;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  background: transparent;
+  min-width: 44px;
+  height: 32px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-82);
+  font-family: 'Geist Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border-radius: 9px;
+  border: 1px solid var(--ink-18);
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(10px);
   cursor: pointer;
-  transition: opacity 0.3s var(--ease-b7), border-color 0.3s var(--ease-b7), background 0.3s var(--ease-b7);
+  transition: color 0.3s var(--ease-b7), border-color 0.3s var(--ease-b7), background 0.3s var(--ease-b7), transform 0.3s var(--ease-b7);
 }
 
 .fg-glyph-item:hover {
-  opacity: 1;
-  background: rgba(255, 255, 255, 0.78);
-  border-color: var(--ink-18);
+  color: var(--accent);
+  background: #FFFFFF;
+  border-color: var(--accent);
+  transform: translateX(2px);
 }
 
 /* =========================================================
@@ -454,42 +455,48 @@ body,
   will-change: opacity;
 }
 
-/* Bottom 4 Numbered Captions (Live CMC DEX Metrics) */
+/* Bottom 4 Numbered Captions (Live CMC DEX Metrics on High-Contrast Porcelain Cards) */
 .fg-captions {
   position: absolute;
   left: calc(116 * var(--u));
   right: calc(44 * var(--u));
-  bottom: calc(56 * var(--u));
+  bottom: calc(64 * var(--u));
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: calc(24 * var(--u));
+  gap: calc(16 * var(--u));
   pointer-events: auto;
 }
 
 .fg-caption-item {
   overflow: hidden;
+  border-radius: 12px;
 }
 
 .fg-caption-inner {
-  padding-left: calc(14 * var(--u));
-  border-left: 1px solid var(--ink-40);
-  will-change: transform;
+  padding: calc(12 * var(--u)) calc(15 * var(--u));
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(11, 19, 32, 0.14);
+  box-shadow: 0 10px 28px rgba(11, 19, 32, 0.08);
+  will-change: transform, opacity;
 }
 
 .fg-caption-num {
   font-family: 'Geist Mono', monospace;
-  font-size: max(20px, calc(30 * var(--u)));
-  font-weight: 400;
-  line-height: 1.05;
+  font-size: max(18px, calc(24 * var(--u)));
+  font-weight: 600;
+  line-height: 1.1;
   color: var(--ink);
   letter-spacing: -0.03em;
 }
 
 .fg-caption-label {
-  margin-top: 4px;
+  margin-top: 5px;
   font-size: max(11px, calc(11.6 * var(--u)));
+  font-weight: 500;
   line-height: 1.35;
-  color: var(--ink-82);
+  color: var(--ink-60);
 }
 
 /* =========================================================
@@ -664,6 +671,10 @@ body,
 
   .fg-nav {
     display: none;
+  }
+
+  .fg-menu-btn {
+    display: flex;
   }
 
   .fg-glyphs {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Code, Key, X, CheckCircle, WarningCircle, TerminalWindow } from '@phosphor-icons/react';
 import type { ApiTraceEntry } from '../types/cmc';
 import { getSavedCmcKey, saveCmcKey } from '../lib/cmcClient';
@@ -22,9 +22,27 @@ export function ApiInspectorDrawer({
 }: ApiInspectorDrawerProps) {
   const [keyInput, setKeyInput] = useState(() => getSavedCmcKey());
   const [savedMsg, setSavedMsg] = useState('');
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
+
+  const toggleExpanded = (id: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,7 +126,7 @@ export function ApiInspectorDrawer({
           </form>
           {savedMsg && <p className="mt-1.5 text-xs text-teal-700">{savedMsg}</p>}
           <p className="mt-1.5 text-[11px] text-slate-500">
-            Forwarded only to your local Vite proxy header (<code className="font-mono-data">/api/cmc/*</code>). Never committed to git.
+            Stored only in this browser session and forwarded securely via the <code className="font-mono-data">/api/cmc/*</code> proxy. Never committed to git.
           </p>
         </div>
 
@@ -131,7 +149,7 @@ export function ApiInspectorDrawer({
             <div className="space-y-2.5">
               {traces.map((t) => {
                 const isOk = t.status >= 200 && t.status < 300;
-                const isOpen = expandedId === t.id;
+                const isOpen = expandedIds.has(t.id);
                 return (
                   <div
                     key={t.id}
@@ -170,7 +188,7 @@ export function ApiInspectorDrawer({
 
                     <button
                       type="button"
-                      onClick={() => setExpandedId(isOpen ? null : t.id)}
+                      onClick={() => toggleExpanded(t.id)}
                       className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#1B56B8] hover:underline"
                     >
                       <Code size={13} />

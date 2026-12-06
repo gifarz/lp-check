@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowsClockwise,
   CheckCircle,
+  DownloadSimple,
+  Info,
   SlidersHorizontal,
   TerminalWindow,
   TrendDown,
@@ -17,10 +19,9 @@ import { EquityCurveChart } from './EquityCurveChart';
 interface SimulatorWorkbenchProps {
   open: boolean;
   onClose: () => void;
-  pools: DexPool[];
-  selectedPool: DexPool;
-  onSelectPool: (pool: DexPool) => void;
-  onPoolsLoaded: (pools: DexPool[], isLive: boolean) => void;
+  initialPools: DexPool[];
+  initialPool: DexPool;
+  initialNetwork: string;
   onOpenInspector: () => void;
 }
 
@@ -36,27 +37,52 @@ const NETWORKS = [
 export function SimulatorWorkbench({
   open,
   onClose,
-  pools,
-  selectedPool,
-  onSelectPool,
-  onPoolsLoaded,
+  initialPools,
+  initialPool,
+  initialNetwork,
   onOpenInspector,
 }: SimulatorWorkbenchProps) {
-  const [network, setNetwork] = useState('all');
+  const [network, setNetwork] = useState(initialNetwork || 'all');
+  const [workbenchPools, setWorkbenchPools] = useState<DexPool[]>(initialPools);
+  const [selectedPool, setSelectedPool] = useState<DexPool>(initialPool);
   const [loadingPools, setLoadingPools] = useState(false);
   const [loadingOhlcv, setLoadingOhlcv] = useState(false);
   const [candles, setCandles] = useState<OhlcvCandle[]>([]);
   const [ohlcvSource, setOhlcvSource] = useState<'dex-ohlcv' | 'crypto-ohlcv' | 'snapshot'>('snapshot');
 
+  const requestSeqRef = useRef(0);
+
   const [params, setParams] = useState<SimulationParams>({
     depositUsd: 10_000,
     days: 90,
-    feeTierBps: selectedPool.feeTierBps || 30,
+    feeTierBps: initialPool.feeTierBps || 30,
     rangeMode: 'concentrated',
     lowerPct: -20,
     upperPct: 25,
     compoundFees: false,
   });
+
+  // Sync when Workbench opens with a specific pool or chain shortcut
+  useEffect(() => {
+    if (!open) return;
+    setNetwork(initialNetwork || 'all');
+    if (initialNetwork && initialNetwork !== 'all') {
+      const seq = ++requestSeqRef.current;
+      setLoadingPools(true);
+      fetchTopDexPools(initialNetwork)
+        .then((res) => {
+          if (seq !== requestSeqRef.current) return;
+          setWorkbenchPools(res.pools);
+          if (res.pools.length > 0) setSelectedPool(res.pools[0]);
+        })
+        .finally(() => {
+          if (seq === requestSeqRef.current) setLoadingPools(false);
+        });
+    } else {
+      setWorkbenchPools(initialPools);
+      setSelectedPool(initialPool);
+    }
+  }, [open, initialNetwork, initialPool, initialPools]);
 
   useEffect(() => {
     setParams((prev) => ({
@@ -94,15 +120,17 @@ export function SimulatorWorkbench({
 
   const handleNetworkChange = async (slug: string) => {
     setNetwork(slug);
+    const seq = ++requestSeqRef.current;
     setLoadingPools(true);
     try {
       const res = await fetchTopDexPools(slug);
-      onPoolsLoaded(res.pools, res.isLive);
+      if (seq !== requestSeqRef.current) return;
+      setWorkbenchPools(res.pools);
       if (res.pools.length > 0) {
-        onSelectPool(res.pools[0]);
+        setSelectedPool(res.pools[0]);
       }
     } finally {
-      setLoadingPools(false);
+      if (seq === requestSeqRef.current) setLoadingPools(false);
     }
   };
 
@@ -111,17 +139,40 @@ export function SimulatorWorkbench({
     [selectedPool, candles, params]
   );
 
+  const handleExportCsv = () => {
+    const header = 'date,spot_price,lp_with_fees,hodl_50_50,lp_no_fee,cumulative_fees,il_usd,in_range';
+    const rows = result.daily.map((d) =>
+      [
+        d.date,
+        d.price.toFixed(6),
+        d.lpWithFeesValue.toFixed(2),
+        d.hodl5050Value.toFixed(2),
+        d.lpNoFeeValue.toFixed(2),
+        d.cumulativeFees.toFixed(2),
+        d.ilUsd.toFixed(2),
+        d.inRange ? 'yes' : 'no',
+      ].join(',')
+    );
+    const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lp-reality-check-${selectedPool.baseSymbol.toLowerCase()}-${params.days}d.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-40 overflow-y-auto bg-[#F3F5F8]"
+      className="fixed inset-0 z-40 overflow-x-hidden overflow-y-auto bg-[#F3F5F8]"
       role="dialog"
       aria-modal="true"
       aria-label="LP Reality Check Simulator"
     >
       {/* Top Sticky Bar */}
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur-md">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
             <button
@@ -130,7 +181,7 @@ export function SimulatorWorkbench({
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1320] transition-colors hover:border-[#1B56B8] hover:text-[#1B56B8]"
             >
               <ArrowLeft size={15} />
-              Back to Stage
+              Back
             </button>
             <div>
               <h1 className="text-sm font-semibold text-[#0B1320] sm:text-base">
@@ -143,14 +194,14 @@ export function SimulatorWorkbench({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="font-mono-data hidden rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-600 sm:inline-flex">
-              Source:{' '}
-              {ohlcvSource === 'dex-ohlcv'
-                ? 'CMC DEX v4 OHLCV'
-                : ohlcvSource === 'crypto-ohlcv'
-                  ? 'CMC v2 Historical OHLCV'
-                  : 'Snapshot Preview'}
-            </span>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#1B56B8] hover:text-[#1B56B8]"
+            >
+              <DownloadSimple size={15} />
+              Export CSV
+            </button>
             <button
               type="button"
               onClick={onOpenInspector}
@@ -186,19 +237,19 @@ export function SimulatorWorkbench({
             {loadingPools && (
               <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
                 <ArrowsClockwise size={14} className="animate-spin" />
-                Loading CMC DEX pairs...
+                Loading live CMC DEX pairs...
               </span>
             )}
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-            {pools.slice(0, 6).map((p) => {
+            {workbenchPools.slice(0, 6).map((p) => {
               const active = p.id === selectedPool.id;
               return (
                 <button
                   key={p.id}
                   type="button"
-                  onClick={() => onSelectPool(p)}
+                  onClick={() => setSelectedPool(p)}
                   className={`rounded-xl border p-3 text-left transition-all ${
                     active
                       ? 'border-[#1B56B8] bg-white ring-2 ring-[#1B56B8]/15'
@@ -239,22 +290,20 @@ export function SimulatorWorkbench({
                 <label className="mb-1.5 block text-xs font-medium text-slate-600">
                   Initial Deposit (USD)
                 </label>
-                <div className="flex gap-2">
-                  <input
-                    type="number"
-                    min={100}
-                    max={10_000_000}
-                    step={500}
-                    value={params.depositUsd}
-                    onChange={(e) =>
-                      setParams((prev) => ({
-                        ...prev,
-                        depositUsd: Math.max(100, Number(e.target.value) || 1000),
-                      }))
-                    }
-                    className="font-mono-data w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold text-[#0B1320] focus:border-[#1B56B8] focus:bg-white focus:outline-none"
-                  />
-                </div>
+                <input
+                  type="number"
+                  min={100}
+                  max={10_000_000}
+                  step={500}
+                  value={params.depositUsd}
+                  onChange={(e) =>
+                    setParams((prev) => ({
+                      ...prev,
+                      depositUsd: Math.max(100, Number(e.target.value) || 1000),
+                    }))
+                  }
+                  className="font-mono-data w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold text-[#0B1320] focus:border-[#1B56B8] focus:bg-white focus:outline-none"
+                />
                 <div className="mt-2 flex gap-1.5">
                   {[1000, 10000, 50000, 100000].map((amt) => (
                     <button
@@ -413,10 +462,21 @@ export function SimulatorWorkbench({
 
             {/* Pool Metadata Card */}
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
-              <div className="text-xs font-semibold text-[#0B1320]">Active Pool Snapshot</div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-[#0B1320]">Active Pool Snapshot</span>
+                <span
+                  className={`font-mono-data rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    selectedPool.isLive
+                      ? 'bg-teal-50 text-teal-700'
+                      : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  {selectedPool.isLive ? 'LIVE CMC DEX' : 'CACHED SNAPSHOT'}
+                </span>
+              </div>
               <dl className="mt-3 space-y-2 text-xs">
                 <div className="flex justify-between">
-                  <dt className="text-slate-500">DEX & Chain</dt>
+                  <dt className="text-slate-500">DEX &amp; Chain</dt>
                   <dd className="font-medium text-slate-800">
                     {selectedPool.dexName} · {selectedPool.networkName}
                   </dd>
@@ -446,6 +506,25 @@ export function SimulatorWorkbench({
 
           {/* Right Results & Chart Column */}
           <section className="space-y-4 lg:col-span-8">
+            {/* Honest Data Source Notice Banner when historical OHLCV falls back */}
+            {ohlcvSource === 'snapshot' && !loadingOhlcv && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-2.5 text-xs text-amber-900">
+                <span className="inline-flex items-center gap-2">
+                  <Info size={16} className="shrink-0 text-amber-700" />
+                  <span>
+                    Historical OHLCV endpoints require a Startup+ plan or returned empty for this pool; replaying deterministic candles anchored to live spot price ({formatUsd(selectedPool.priceUsd)}).
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenInspector}
+                  className="font-semibold text-amber-950 underline hover:text-[#1B56B8]"
+                >
+                  View API Trace
+                </button>
+              </div>
+            )}
+
             {/* Verdict Banner */}
             <div
               className={`flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-5 ${

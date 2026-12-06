@@ -228,24 +228,35 @@ export const FALLBACK_POOLS: DexPool[] = [
   },
 ];
 
+const NETWORK_DEX_PAIRS: Record<string, { network: string; dex: string }> = {
+  ethereum: { network: 'ethereum', dex: 'uniswap-v3' },
+  solana: { network: 'solana', dex: 'raydium' },
+  base: { network: 'base', dex: 'uniswap-v3' },
+  arbitrum: { network: 'arbitrum', dex: 'uniswap-v3' },
+  bsc: { network: 'bsc', dex: 'pancakeswap-v3' },
+};
+
 export async function fetchTopDexPools(networkSlug?: string): Promise<{
   pools: DexPool[];
   isLive: boolean;
 }> {
-  const targetNetworks =
-    !networkSlug || networkSlug === 'all' ? ['ethereum', 'solana'] : [networkSlug];
+  const targets =
+    !networkSlug || networkSlug === 'all'
+      ? [NETWORK_DEX_PAIRS.ethereum, NETWORK_DEX_PAIRS.solana]
+      : [NETWORK_DEX_PAIRS[networkSlug] || { network: networkSlug, dex: 'uniswap-v3' }];
 
   const responses = await Promise.all(
-    targetNetworks.map((net) => {
+    targets.map(({ network, dex }) => {
       const qs = new URLSearchParams({
-        network_slug: net,
-        limit: targetNetworks.length > 1 ? '12' : '24',
+        network_slug: network,
+        dex_slug: dex,
+        limit: targets.length > 1 ? '10' : '18',
         sort: 'volume_24h',
         sort_dir: 'desc',
       });
       return cmcGet<{ data?: unknown[] }>(
         `/v4/dex/spot-pairs/latest?${qs.toString()}`,
-        `Fetch top ${capitalize(net)} DEX pools`
+        `Fetch ${capitalize(network)} (${formatDexName(dex)}) DEX pools`
       );
     })
   );
@@ -315,13 +326,17 @@ export async function fetchPoolOhlcv(
   pool: DexPool,
   days: number
 ): Promise<{ candles: OhlcvCandle[]; source: 'dex-ohlcv' | 'crypto-ohlcv' | 'snapshot' }> {
-  // 1. Try CMC DEX v4 historical OHLCV
+  // 1. Try CMC DEX v4 historical OHLCV with explicit time_start & time_end
   if (pool.contractAddress) {
+    const endDate = new Date();
+    const startDate = new Date(endDate.getTime() - days * 86_400_000);
     const qs = new URLSearchParams({
       contract_address: pool.contractAddress,
       network_slug: pool.networkSlug,
       time_period: 'daily',
-      interval: 'daily',
+      interval: '1d',
+      time_start: startDate.toISOString(),
+      time_end: endDate.toISOString(),
       count: String(days),
     });
     const dexRes = await cmcGet<{ data?: unknown }>(
