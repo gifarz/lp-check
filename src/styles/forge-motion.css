@@ -1,7 +1,8 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
-  /* Completely new theme: Luminous Alabaster & Glacial Cobalt (opposite of Forge Gate's dark charcoal/copper) */
+  /* Light Theme: Luminous Alabaster & Glacial Cobalt */
   --deep: #F3F5F8;
   --surface: #FFFFFF;
   --surface-alt: #E7ECF2;
@@ -15,6 +16,9 @@
   --ink-40: rgba(11, 19, 32, 0.28);
   --ink-18: rgba(11, 19, 32, 0.14);
   --ink-12: rgba(11, 19, 32, 0.10);
+  --surface-glass: rgba(255, 255, 255, 0.92);
+  --word-color: rgba(11, 19, 32, 0.14);
+  --hero-grad: linear-gradient(90deg, #000000 0%, #525B6B 100%);
 
   /* Exact Forge Gate responsive unit system (1440x810 reference frame) */
   --u: min(calc(100vw / 1440), calc(100vh / 810));
@@ -22,6 +26,26 @@
   --mb: 0px;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-b7: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="dark"] {
+  /* Dark Theme (B4 palette: #181818, #1F1F1F, #272727, #313131 + B5 heading gradient) */
+  --deep: #181818;
+  --surface: #1F1F1F;
+  --surface-alt: #272727;
+  --accent: #60A5FA;
+  --accent-soft: #2DD4BF;
+  --danger: #F87171;
+  --ink: #F8FAFC;
+  --ink-86: rgba(248, 250, 252, 0.86);
+  --ink-82: rgba(248, 250, 252, 0.76);
+  --ink-60: rgba(248, 250, 252, 0.58);
+  --ink-40: rgba(248, 250, 252, 0.24);
+  --ink-18: rgba(248, 250, 252, 0.14);
+  --ink-12: rgba(248, 250, 252, 0.10);
+  --surface-glass: rgba(31, 31, 31, 0.92);
+  --word-color: rgba(255, 255, 255, 0.09);
+  --hero-grad: linear-gradient(90deg, #FFFFFF 0%, #9B9B9B 100%);
 }
 
 *,
@@ -76,7 +100,7 @@ body,
   transform: scale(1.3);
 }
 
-/* Subtle Alabaster Atmospheric Edge Shade */
+/* Subtle Atmospheric Edge Shade */
 .fg-shade {
   position: absolute;
   inset: 0;
@@ -89,6 +113,17 @@ body,
     rgba(243, 245, 248, 0) 42%,
     rgba(243, 245, 248, 0) 74%,
     rgba(243, 245, 248, 0.72) 100%
+  );
+}
+
+[data-theme="dark"] .fg-shade {
+  background: linear-gradient(
+    to bottom,
+    rgba(24, 24, 24, 0.86) 0%,
+    rgba(24, 24, 24, 0.24) 22%,
+    rgba(24, 24, 24, 0) 42%,
+    rgba(24, 24, 24, 0) 74%,
+    rgba(24, 24, 24, 0.78) 100%
   );
 }
 
@@ -126,7 +161,7 @@ body,
   font-weight: 700;
   line-height: 0.84;
   letter-spacing: -0.04em;
-  color: rgba(11, 19, 32, 0.14);
+  color: var(--word-color);
   z-index: 1;
   will-change: transform;
 }
@@ -235,7 +270,7 @@ body,
   padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid var(--ink-18);
-  background: rgba(255, 255, 255, 0.82);
+  background: var(--surface-glass);
   backdrop-filter: blur(10px);
   color: var(--ink);
   font-family: 'Geist Mono', monospace;
@@ -243,6 +278,30 @@ body,
   font-weight: 500;
   cursor: pointer;
   transition: transform 0.3s var(--ease-b7), border-color 0.3s var(--ease-b7);
+}
+
+.fg-theme-btn {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--ink-18);
+  background: var(--surface-glass);
+  backdrop-filter: blur(10px);
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 0.3s var(--ease-b7), border-color 0.3s var(--ease-b7), color 0.3s var(--ease-b7);
+}
+
+.fg-theme-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.fg-theme-btn:active {
+  transform: scale(0.95);
 }
 
 .fg-status-pill:hover {
@@ -313,7 +372,7 @@ body,
   letter-spacing: 0.04em;
   border-radius: 9px;
   border: 1px solid var(--ink-18);
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--surface-glass);
   backdrop-filter: blur(10px);
   cursor: pointer;
   transition: color 0.3s var(--ease-b7), border-color 0.3s var(--ease-b7), background 0.3s var(--ease-b7), transform 0.3s var(--ease-b7);
@@ -321,7 +380,7 @@ body,
 
 .fg-glyph-item:hover {
   color: var(--accent);
-  background: #FFFFFF;
+  background: var(--surface);
   border-color: var(--accent);
   transform: translateX(2px);
 }
@@ -361,7 +420,7 @@ body,
 .fg-hero-title > span {
   display: block;
   will-change: transform, opacity;
-  background: linear-gradient(90deg, #000000 0%, #525B6B 100%);
+  background: var(--hero-grad);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -407,17 +466,18 @@ body,
   border-radius: 10px;
   border: 1px solid var(--ink);
   background: var(--ink);
-  color: #FFFFFF;
+  color: var(--surface);
   font-family: 'Geist', sans-serif;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: transform 0.3s var(--ease-b7), background 0.3s var(--ease-b7);
+  transition: transform 0.3s var(--ease-b7), background 0.3s var(--ease-b7), border-color 0.3s var(--ease-b7), color 0.3s var(--ease-b7);
 }
 
 .fg-btn-primary:hover {
   background: var(--accent);
   border-color: var(--accent);
+  color: #FFFFFF;
 }
 
 .fg-btn-primary:active {
@@ -429,11 +489,11 @@ body,
   position: absolute;
   top: calc(122 * var(--u));
   right: calc(44 * var(--u));
-  width: calc(246 * var(--u));
-  min-width: 210px;
+  width: calc(256 * var(--u));
+  min-width: 220px;
   padding: 14px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--surface-glass);
   backdrop-filter: blur(12px);
   border: 1px solid var(--ink-18);
   pointer-events: auto;
@@ -475,10 +535,10 @@ body,
 .fg-caption-inner {
   padding: calc(12 * var(--u)) calc(15 * var(--u));
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--surface-glass);
   backdrop-filter: blur(14px);
-  border: 1px solid rgba(11, 19, 32, 0.14);
-  box-shadow: 0 10px 28px rgba(11, 19, 32, 0.08);
+  border: 1px solid var(--ink-18);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.08);
   will-change: transform, opacity;
 }
 
@@ -549,7 +609,7 @@ body,
   padding: 10px 16px;
   border-radius: 12px;
   border: 1px solid var(--ink-18);
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--surface-glass);
   color: var(--ink);
   font-size: 14px;
   font-weight: 600;
@@ -633,8 +693,8 @@ body,
   gap: 8px;
   padding: 4px 12px;
   border-radius: 999px;
-  border: 1px solid var(--ink-12);
-  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--ink-18);
+  background: var(--surface-glass);
   backdrop-filter: blur(8px);
   color: var(--ink-60);
   font-family: 'Geist Mono', monospace;

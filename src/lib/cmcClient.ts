@@ -282,6 +282,8 @@ export async function fetchTopDexPools(networkSlug?: string): Promise<{
 
       const baseSymbol = String(item.base_asset_symbol || 'TOKEN').toUpperCase();
       const quoteSymbol = String(item.quote_asset_symbol || 'USDC').toUpperCase();
+      const baseUcid = Number(item.base_asset_ucid ?? 0) || undefined;
+      const quoteUcid = Number(item.quote_asset_ucid ?? 0) || undefined;
       const feeBps = inferFeeBps(String(item.dex_slug || ''), Number(item.fee ?? 0));
       const estimatedApr = liquidity > 0 ? (volume24h / liquidity) * (feeBps / 10_000) * 365 * 100 : 0;
 
@@ -290,6 +292,8 @@ export async function fetchTopDexPools(networkSlug?: string): Promise<{
         name: `${baseSymbol} / ${quoteSymbol}`,
         baseSymbol,
         quoteSymbol,
+        baseUcid,
+        quoteUcid,
         dexName: formatDexName(String(item.dex_slug || 'DEX')),
         networkSlug: String(item.network_slug || 'ethereum'),
         networkName: capitalize(String(item.network_slug || 'ethereum')),

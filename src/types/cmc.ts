@@ -3,6 +3,8 @@ export interface DexPool {
   name: string;
   baseSymbol: string;
   quoteSymbol: string;
+  baseUcid?: number;
+  quoteUcid?: number;
   dexName: string;
   networkSlug: string;
   networkName: string;

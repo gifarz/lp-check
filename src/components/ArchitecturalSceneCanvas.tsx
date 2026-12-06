@@ -4,18 +4,17 @@ interface ArchitecturalSceneCanvasProps {
   /** Ref holding camera scrub progress in [0, 1]: 0 = State 1 straight-on, 1 = State 2 three-quarter view */
   cameraProgressRef: React.MutableRefObject<number>;
   reducedMotion: boolean;
+  theme: 'light' | 'dark';
 }
 
-/**
- * 60fps 3D Architectural Liquidity Vault rendered on HTML5 Canvas.
- * Replaces Forge Gate's dark stone/fire video plate with a crisp luminous alabaster &
- * glacial cobalt geometric liquidity chamber that smoothly orbits on camera scrub.
- */
 export function ArchitecturalSceneCanvas({
   cameraProgressRef,
   reducedMotion,
+  theme,
 }: ArchitecturalSceneCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -81,9 +80,10 @@ export function ArchitecturalSceneCanvas({
     const render = (now: number) => {
       const t = reducedMotion ? 0 : now * 0.001;
       const p = cameraProgressRef.current; // 0 = Hero straight-on, 1 = Section 2 angled 3/4 view
+      const isDark = themeRef.current === 'dark';
 
-      // Flat luminous alabaster base (zero heavy dark vignette)
-      ctx.fillStyle = '#F3F5F8';
+      // Flat base surface (#F3F5F8 light alabaster / #181818 dark obsidian)
+      ctx.fillStyle = isDark ? '#181818' : '#F3F5F8';
       ctx.fillRect(0, 0, width, height);
 
       // Camera parameters smoothly interpolated from straight-on to three-quarter architectural angle
@@ -94,14 +94,16 @@ export function ArchitecturalSceneCanvas({
       const camZ = -7.6 + p * 1.1;
       const fov = Math.min(width, height) * 0.92;
 
-      // 1. Architectural Perspective Floor Grid (crisp slate hairlines)
+      // 1. Architectural Perspective Floor Grid
       ctx.lineWidth = 1;
       for (let gz = -2; gz <= 14; gz += 1) {
         const a = project(-9, -1.6, gz, yaw, pitch, camX, camY, camZ, fov);
         const b = project(9, -1.6, gz, yaw, pitch, camX, camY, camZ, fov);
         if (!a || !b) continue;
-        const alpha = Math.max(0.02, 0.11 - gz * 0.006);
-        ctx.strokeStyle = `rgba(11, 19, 32, ${alpha.toFixed(3)})`;
+        const alpha = Math.max(0.02, (isDark ? 0.12 : 0.11) - gz * 0.006);
+        ctx.strokeStyle = isDark
+          ? `rgba(248, 250, 252, ${alpha.toFixed(3)})`
+          : `rgba(11, 19, 32, ${alpha.toFixed(3)})`;
         ctx.beginPath();
         ctx.moveTo(a.sx, a.sy);
         ctx.lineTo(b.sx, b.sy);
@@ -111,7 +113,7 @@ export function ArchitecturalSceneCanvas({
         const a = project(gx, -1.6, -2, yaw, pitch, camX, camY, camZ, fov);
         const b = project(gx, -1.6, 14, yaw, pitch, camX, camY, camZ, fov);
         if (!a || !b) continue;
-        ctx.strokeStyle = 'rgba(11, 19, 32, 0.065)';
+        ctx.strokeStyle = isDark ? 'rgba(248, 250, 252, 0.06)' : 'rgba(11, 19, 32, 0.065)';
         ctx.beginPath();
         ctx.moveTo(a.sx, a.sy);
         ctx.lineTo(b.sx, b.sy);
@@ -129,7 +131,6 @@ export function ArchitecturalSceneCanvas({
         for (let i = -24; i <= 24; i++) {
           const nx = i / 24; // -1..1
           const worldX = nx * 6.2;
-          // Hyperbolic liquidity curve + subtle living harmonic wave
           const curve = 1.1 / (1 + nx * nx * 2.4);
           const wave = Math.sin(nx * 3.4 + t * 0.85 + l * 0.6) * 0.14;
           const worldY = yOffset + curve * 1.45 + wave;
@@ -146,13 +147,17 @@ export function ArchitecturalSceneCanvas({
 
         const isAccent = l === 2 || l === 4;
         ctx.strokeStyle = isAccent
-          ? `rgba(27, 86, 184, ${(0.34 - l * 0.03).toFixed(3)})`
-          : `rgba(13, 148, 136, ${(0.22 - l * 0.02).toFixed(3)})`;
+          ? isDark
+            ? `rgba(96, 165, 250, ${(0.42 - l * 0.035).toFixed(3)})`
+            : `rgba(27, 86, 184, ${(0.34 - l * 0.03).toFixed(3)})`
+          : isDark
+            ? `rgba(45, 212, 191, ${(0.28 - l * 0.025).toFixed(3)})`
+            : `rgba(13, 148, 136, ${(0.22 - l * 0.02).toFixed(3)})`;
         ctx.lineWidth = isAccent ? 1.8 : 1.15;
         ctx.stroke();
       }
 
-      // 3. Central Architectural Portal Frame (clean glacial cobalt precision arch)
+      // 3. Central Architectural Portal Frame
       const archCorners = [
         [-2.35, -1.6, 3.2],
         [-2.35, 2.75, 3.2],
@@ -164,7 +169,7 @@ export function ArchitecturalSceneCanvas({
         .filter(Boolean) as Array<{ sx: number; sy: number; scale: number; z: number }>;
 
       if (archPts.length === 4) {
-        ctx.strokeStyle = 'rgba(11, 19, 32, 0.24)';
+        ctx.strokeStyle = isDark ? 'rgba(248, 250, 252, 0.22)' : 'rgba(11, 19, 32, 0.24)';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(archPts[0].sx, archPts[0].sy);
@@ -173,7 +178,6 @@ export function ArchitecturalSceneCanvas({
         ctx.lineTo(archPts[3].sx, archPts[3].sy);
         ctx.stroke();
 
-        // Inner precision cobalt datum frame
         const innerCorners = [
           [-1.9, -1.6, 3.2],
           [-1.9, 2.35, 3.2],
@@ -185,7 +189,7 @@ export function ArchitecturalSceneCanvas({
           .filter(Boolean) as Array<{ sx: number; sy: number }>;
 
         if (innerPts.length === 4) {
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+          ctx.fillStyle = isDark ? 'rgba(39, 39, 39, 0.55)' : 'rgba(255, 255, 255, 0.42)';
           ctx.beginPath();
           ctx.moveTo(innerPts[0].sx, innerPts[0].sy);
           ctx.lineTo(innerPts[1].sx, innerPts[1].sy);
@@ -194,13 +198,13 @@ export function ArchitecturalSceneCanvas({
           ctx.closePath();
           ctx.fill();
 
-          ctx.strokeStyle = 'rgba(27, 86, 184, 0.35)';
+          ctx.strokeStyle = isDark ? 'rgba(96, 165, 250, 0.42)' : 'rgba(27, 86, 184, 0.35)';
           ctx.lineWidth = 1.25;
           ctx.stroke();
         }
       }
 
-      // 4. Floating Concentric Liquidity Ring (replaces molten disc with crisp sapphire/teal geometry)
+      // 4. Floating Concentric Liquidity Ring
       const ringCenter = project(0, 0.85, 3.6, yaw, pitch, camX, camY, camZ, fov);
       if (ringCenter) {
         const radius = ringCenter.scale * 1.05;
@@ -208,20 +212,24 @@ export function ArchitecturalSceneCanvas({
         ctx.translate(ringCenter.sx, ringCenter.sy);
         ctx.scale(1 - p * 0.22, 1);
 
-        // Outer precision ring
-        ctx.strokeStyle = 'rgba(27, 86, 184, 0.36)';
+        ctx.strokeStyle = isDark ? 'rgba(96, 165, 250, 0.45)' : 'rgba(27, 86, 184, 0.36)';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(0, 0, radius, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Rotating tick marks
         const tickCount = 36;
         for (let i = 0; i < tickCount; i++) {
           const ang = (i / tickCount) * Math.PI * 2 + t * 0.08;
           const r1 = radius * 0.86;
           const r2 = radius * (i % 3 === 0 ? 0.96 : 0.91);
-          ctx.strokeStyle = i % 3 === 0 ? 'rgba(11, 19, 32, 0.35)' : 'rgba(11, 19, 32, 0.14)';
+          ctx.strokeStyle = isDark
+            ? i % 3 === 0
+              ? 'rgba(248, 250, 252, 0.35)'
+              : 'rgba(248, 250, 252, 0.12)'
+            : i % 3 === 0
+              ? 'rgba(11, 19, 32, 0.35)'
+              : 'rgba(11, 19, 32, 0.14)';
           ctx.lineWidth = i % 3 === 0 ? 1.4 : 1;
           ctx.beginPath();
           ctx.moveTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
@@ -229,8 +237,7 @@ export function ArchitecturalSceneCanvas({
           ctx.stroke();
         }
 
-        // Inner mineral teal range arc (visualizing concentrated liquidity [Pa, Pb])
-        ctx.strokeStyle = 'rgba(13, 148, 136, 0.72)';
+        ctx.strokeStyle = isDark ? 'rgba(45, 212, 191, 0.82)' : 'rgba(13, 148, 136, 0.72)';
         ctx.lineWidth = 3.2;
         ctx.beginPath();
         ctx.arc(0, 0, radius * 0.72, -Math.PI * 0.72 + Math.sin(t * 0.5) * 0.1, -Math.PI * 0.15 + Math.sin(t * 0.5) * 0.1);
@@ -252,8 +259,8 @@ export function ArchitecturalSceneCanvas({
         const tr = project(px + w, py + h, pz, yaw, pitch, camX, camY, camZ, fov);
         const br = project(px + w, py, pz, yaw, pitch, camX, camY, camZ, fov);
         if (!bl || !tl || !tr || !br) continue;
-        ctx.fillStyle = 'rgba(231, 236, 242, 0.65)';
-        ctx.strokeStyle = 'rgba(11, 19, 32, 0.14)';
+        ctx.fillStyle = isDark ? 'rgba(39, 39, 39, 0.75)' : 'rgba(231, 236, 242, 0.65)';
+        ctx.strokeStyle = isDark ? 'rgba(248, 250, 252, 0.12)' : 'rgba(11, 19, 32, 0.14)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(bl.sx, bl.sy);

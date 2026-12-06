@@ -3,13 +3,16 @@ import {
   ArrowDown,
   ArrowUpRight,
   Flame,
+  Moon,
   Play,
+  Sun,
   X,
 } from '@phosphor-icons/react';
 import { ArchitecturalSceneCanvas } from './components/ArchitecturalSceneCanvas';
 import { ForegroundMonoliths } from './components/ForegroundMonoliths';
 import { SimulatorWorkbench } from './components/SimulatorWorkbench';
 import { ApiInspectorDrawer } from './components/ApiInspectorDrawer';
+import { TokenPairIcons } from './components/TokenPairIcons';
 import {
   CIN,
   COUT,
@@ -43,6 +46,26 @@ export default function App() {
   const [stageState, setStageState] = useState<1 | 2>(1);
   const [isPre, setIsPre] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = localStorage.getItem('lp_reality_theme');
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch {
+      // ignore
+    }
+    return 'light';
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('lp_reality_theme', theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
 
   const [featuredPools, setFeaturedPools] = useState<DexPool[]>(FALLBACK_POOLS);
   const [poolsLive, setPoolsLive] = useState(false);
@@ -499,10 +522,11 @@ export default function App() {
           <ArchitecturalSceneCanvas
             cameraProgressRef={cameraProgressRef}
             reducedMotion={reducedMotion}
+            theme={theme}
           />
         </div>
 
-        {/* 2. Atmospheric Alabaster Edge Shade */}
+        {/* 2. Atmospheric Edge Shade */}
         <div className="fg-shade" />
 
         {/* 3. Foreground 3-Layer Sandwich: Giant "LIQUID" Word Behind Split Monoliths */}
@@ -519,7 +543,7 @@ export default function App() {
               </span>
             ))}
           </div>
-          <ForegroundMonoliths leftRef={monolithLRef} rightRef={monolithRRef} />
+          <ForegroundMonoliths leftRef={monolithLRef} rightRef={monolithRRef} theme={theme} />
         </div>
 
         {/* 4. Stationary Top Header (3 Clean Destinations + 1 API Status Pill) */}
@@ -562,6 +586,16 @@ export default function App() {
           </nav>
 
           <div className="fg-header-actions">
+            <button
+              type="button"
+              className="fg-theme-btn"
+              onClick={toggleTheme}
+              title={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+              aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}
+            >
+              {theme === 'light' ? <Moon size={16} weight="duotone" /> : <Sun size={16} weight="duotone" />}
+            </button>
+
             <button
               type="button"
               className="fg-status-pill"
@@ -683,25 +717,40 @@ export default function App() {
             onClick={() => openPoolInSimulator(heroPreviewPool)}
           >
             <div className="flex items-center justify-between">
-              <span className="font-mono-data text-[10px] font-semibold uppercase tracking-wider text-[#1B56B8]">
+              <span className="font-mono-data text-[10px] font-semibold uppercase tracking-wider text-[#1B56B8] dark:text-[#60A5FA]">
                 Top Volume Pool
               </span>
               <span
                 ref={playIconRef}
-                className="fg-play-icon grid h-7 w-7 place-items-center rounded-full bg-[#0B1320] text-white"
+                className="fg-play-icon grid h-7 w-7 place-items-center rounded-full bg-[#0B1320] text-white dark:bg-white dark:text-[#181818]"
               >
                 <Play size={12} weight="fill" />
               </span>
             </div>
-            <div className="mt-2 text-sm font-semibold text-[#0B1320]">{heroPreviewPool.name}</div>
-            <div className="text-[11px] text-slate-500">
-              {heroPreviewPool.dexName} · {heroPreviewPool.networkName}
+            <div className="mt-2.5 flex items-center gap-2.5">
+              <TokenPairIcons
+                baseSymbol={heroPreviewPool.baseSymbol}
+                quoteSymbol={heroPreviewPool.quoteSymbol}
+                baseUcid={heroPreviewPool.baseUcid}
+                quoteUcid={heroPreviewPool.quoteUcid}
+                size={24}
+              />
+              <div className="min-w-0">
+                <div className="truncate text-sm font-semibold text-[#0B1320] dark:text-slate-100">
+                  {heroPreviewPool.name}
+                </div>
+                <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                  {heroPreviewPool.dexName} · {heroPreviewPool.networkName}
+                </div>
+              </div>
             </div>
-            <div className="font-mono-data mt-3 flex items-baseline justify-between gap-3 border-t border-slate-200 pt-2 text-xs">
-              <span className="shrink-0 font-semibold text-teal-700">
+            <div className="font-mono-data mt-3 flex items-baseline justify-between gap-3 border-t border-slate-200 pt-2 text-xs dark:border-white/10">
+              <span className="shrink-0 font-semibold text-teal-700 dark:text-teal-400">
                 {heroPreviewPool.estimatedApr.toFixed(1)}% APR
               </span>
-              <span className="truncate text-slate-500">{formatUsd(heroPreviewPool.liquidityUsd, true)} TVL</span>
+              <span className="truncate text-slate-500 dark:text-slate-400">
+                {formatUsd(heroPreviewPool.liquidityUsd, true)} TVL
+              </span>
             </div>
           </button>
 
@@ -807,7 +856,7 @@ export default function App() {
                     preserveAspectRatio="none"
                     style={{ width: '100%', height: '100%' }}
                   >
-                    <rect width="240" height="280" fill="#FFFFFF" />
+                    <rect width="240" height="280" fill={theme === 'dark' ? '#1F1F1F' : '#FFFFFF'} />
                     <path
                       d={
                         idx === 0
@@ -816,7 +865,15 @@ export default function App() {
                             ? 'M0 190 Q 120 110 240 140 L 240 280 L 0 280 Z'
                             : 'M0 220 Q 110 155 240 120 L 240 280 L 0 280 Z'
                       }
-                      fill={idx === 1 ? '#E6F4F1' : '#EBF2FC'}
+                      fill={
+                        theme === 'dark'
+                          ? idx === 1
+                            ? '#132A27'
+                            : '#172336'
+                          : idx === 1
+                            ? '#E6F4F1'
+                            : '#EBF2FC'
+                      }
                     />
                     <path
                       d={
@@ -827,7 +884,15 @@ export default function App() {
                             : 'M0 220 Q 110 155 240 120'
                       }
                       fill="none"
-                      stroke={idx === 1 ? '#0D9488' : '#1B56B8'}
+                      stroke={
+                        theme === 'dark'
+                          ? idx === 1
+                            ? '#2DD4BF'
+                            : '#60A5FA'
+                          : idx === 1
+                            ? '#0D9488'
+                            : '#1B56B8'
+                      }
                       strokeWidth="2"
                       strokeOpacity="0.45"
                     />
@@ -837,27 +902,46 @@ export default function App() {
                 <div className="fg-pool-card-content">
                   <div>
                     <div className="flex items-center justify-between">
-                      <span className="font-mono-data rounded-md bg-[#F3F5F8] px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-600">
+                      <span className="font-mono-data rounded-md bg-[#F3F5F8] px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-600 dark:bg-[#272727] dark:text-slate-300">
                         {pool.networkName}
                       </span>
                       <Flame
                         size={16}
                         weight="duotone"
-                        className={idx === 1 ? 'text-teal-600' : 'text-[#1B56B8]'}
+                        className={
+                          idx === 1
+                            ? 'text-teal-600 dark:text-teal-400'
+                            : 'text-[#1B56B8] dark:text-[#60A5FA]'
+                        }
                       />
                     </div>
-                    <div className="mt-2.5 text-base font-semibold text-[#0B1320]">{pool.name}</div>
-                    <div className="text-xs text-slate-500">{pool.dexName}</div>
+                    <div className="mt-3 flex items-center gap-2">
+                      <TokenPairIcons
+                        baseSymbol={pool.baseSymbol}
+                        quoteSymbol={pool.quoteSymbol}
+                        baseUcid={pool.baseUcid}
+                        quoteUcid={pool.quoteUcid}
+                        size={26}
+                      />
+                      <div className="min-w-0">
+                        <div className="truncate text-base font-semibold text-[#0B1320] dark:text-slate-100">
+                          {pool.name}
+                        </div>
+                        <div className="truncate text-xs text-slate-500 dark:text-slate-400">
+                          {pool.dexName}
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
                   <div>
-                    <div className="font-mono-data text-2xl font-semibold text-[#1B56B8]">
+                    <div className="font-mono-data text-2xl font-semibold text-[#1B56B8] dark:text-[#60A5FA]">
                       {pool.estimatedApr.toFixed(1)}%
                     </div>
-                    <div className="text-[11px] font-medium text-slate-500">
+                    <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                       Est. Fee APR · TVL {formatUsd(pool.liquidityUsd, true)}
                     </div>
-                    <div className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-[#0B1320]">
+                    <div className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-[#0B1320] dark:text-slate-100">
                       Replay Pool
                       <ArrowUpRight size={14} />
                     </div>
@@ -892,6 +976,8 @@ export default function App() {
         initialPools={featuredPools}
         initialPool={selectedPool}
         initialNetwork={initialNetwork}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onOpenInspector={() => setInspectorOpen(true)}
       />
 
