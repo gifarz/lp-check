@@ -153,7 +153,7 @@ export default function App() {
 
   // Exact Forge Gate Initial Page Load Sequence
   const runHeroEntrance = useCallback((isInitialLoad: boolean) => {
-    const base = isInitialLoad ? 0 : 800;
+    const base = isInitialLoad ? 0 : 280;
 
     if (isInitialLoad) {
       animateEl(
@@ -393,19 +393,20 @@ export default function App() {
         animateEl(s2CardRefs.current[2], glideIn, { delay: 180 + 300, duration: 1800, easing: 'linear' });
       } else {
         // State 2 -> State 1 Reverse
-        // 1. Section 2 Out (mirrored curve, bottom items lead)
-        const glideOut = buildGlideSettleKeyframes('out', vh);
-        animateEl(s2BodyRef.current, glideOut, { delay: 0, duration: 1800, easing: 'linear' });
-        animateEl(s2ArrowRef.current, glideOut, { delay: 0, duration: 1800, easing: 'linear' });
-        animateEl(s2CardRefs.current[2], glideOut, { delay: 0, duration: 1800, easing: 'linear' });
-        animateEl(s2TitleRef.current, glideOut, { delay: 100, duration: 1800, easing: 'linear' });
-        animateEl(s2CardRefs.current[1], glideOut, { delay: 150, duration: 1800, easing: 'linear' });
-        animateEl(s2CardRefs.current[0], glideOut, { delay: 300, duration: 1800, easing: 'linear' });
+        // 1. Section 2 Out (mirrored curve, bottom items lead, pushed cleanly past viewport)
+        const glideOut = buildGlideSettleKeyframes('out', vh + 140);
+        animateEl(s2BodyRef.current, glideOut, { delay: 0, duration: 950, easing: 'linear' });
+        animateEl(s2ArrowRef.current, glideOut, { delay: 0, duration: 950, easing: 'linear' });
+        animateEl(s2CardRefs.current[2], glideOut, { delay: 0, duration: 950, easing: 'linear' });
+        animateEl(s2TitleRef.current, glideOut, { delay: 60, duration: 950, easing: 'linear' });
+        animateEl(s2CardRefs.current[1], glideOut, { delay: 90, duration: 950, easing: 'linear' });
+        animateEl(s2CardRefs.current[0], glideOut, { delay: 140, duration: 950, easing: 'linear' });
 
-        // 2. Camera Scrub Backward (delay 200ms, duration 1700ms)
-        cancelCameraRef.current = runCameraScrub(cameraProgressRef, false, 200, 1700, false);
+        // 2. Camera Scrub Backward (delay 120ms, duration 1400ms)
+        cancelCameraRef.current = runCameraScrub(cameraProgressRef, false, 120, 1400, false);
 
-        // 3. Hero Replay (+800ms base offset)
+        // 3. Hero Replay (+280ms base offset)
+        lockUntilRef.current = now + 1500;
         runHeroEntrance(false);
       }
     },
@@ -696,11 +697,11 @@ export default function App() {
             <div className="text-[11px] text-slate-500">
               {heroPreviewPool.dexName} · {heroPreviewPool.networkName}
             </div>
-            <div className="font-mono-data mt-3 flex items-baseline justify-between border-t border-slate-200 pt-2 text-xs">
-              <span className="font-semibold text-teal-700">
-                {heroPreviewPool.estimatedApr.toFixed(1)}% Est. APR
+            <div className="font-mono-data mt-3 flex items-baseline justify-between gap-3 border-t border-slate-200 pt-2 text-xs">
+              <span className="shrink-0 font-semibold text-teal-700">
+                {heroPreviewPool.estimatedApr.toFixed(1)}% APR
               </span>
-              <span className="text-slate-500">{formatUsd(heroPreviewPool.liquidityUsd, true)} TVL</span>
+              <span className="truncate text-slate-500">{formatUsd(heroPreviewPool.liquidityUsd, true)} TVL</span>
             </div>
           </button>
 
