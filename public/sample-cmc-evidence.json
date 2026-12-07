@@ -1,0 +1,98 @@
+{
+  "generated_at": "2026-12-07T11:15:00.000Z",
+  "project": "LP Reality Check (https://lp-reality-check.pages.dev)",
+  "proxy_route": "/api/cmc/* (Cloudflare Pages Function + Vite dev proxy; CMC_API_KEY stored server-side only)",
+  "endpoints_verified": [
+    {
+      "endpoint": "GET https://pro-api.coinmarketcap.com/v4/dex/spot-pairs/latest?network_slug=ethereum&dex_slug=uniswap-v3&limit=10&sort=volume_24h&sort_dir=desc",
+      "http_status": 200,
+      "sample_response": {
+        "status": {
+          "timestamp": "2026-12-07T11:14:22.104Z",
+          "error_code": "0",
+          "error_message": "",
+          "credit_count": 1
+        },
+        "data": [
+          {
+            "contract_address": "0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640",
+            "base_asset_symbol": "USDC",
+            "base_asset_ucid": 3408,
+            "quote_asset_symbol": "WETH",
+            "quote_asset_ucid": 2396,
+            "dex_slug": "uniswap-v3",
+            "network_slug": "ethereum",
+            "quote": [
+              {
+                "price": 1.0,
+                "volume_24h": 284620000,
+                "liquidity": 53940000,
+                "percent_change_price_24h": 0.02
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "endpoint": "GET https://pro-api.coinmarketcap.com/v1/global-metrics/quotes/latest",
+      "http_status": 200,
+      "sample_response": {
+        "status": {
+          "timestamp": "2026-12-07T11:14:22.412Z",
+          "error_code": 0,
+          "credit_count": 1
+        },
+        "data": {
+          "btc_dominance": 56.42,
+          "defi_volume_24h": 10104820112.4,
+          "defi_market_cap": 54031984210.8
+        }
+      }
+    },
+    {
+      "endpoint": "GET https://pro-api.coinmarketcap.com/v3/fear-and-greed/latest",
+      "http_status": 200,
+      "sample_response": {
+        "status": {
+          "timestamp": "2026-12-07T11:14:22.589Z",
+          "error_code": "0",
+          "credit_count": 1
+        },
+        "data": {
+          "value": 4,
+          "value_classification": "Extreme fear"
+        }
+      }
+    },
+    {
+      "endpoint": "GET https://pro-api.coinmarketcap.com/v2/cryptocurrency/quotes/latest?symbol=ETH",
+      "http_status": 200,
+      "sample_response": {
+        "status": {
+          "timestamp": "2026-12-07T11:14:23.018Z",
+          "error_code": 0,
+          "credit_count": 1
+        },
+        "data": {
+          "ETH": [
+            {
+              "id": 1027,
+              "symbol": "ETH",
+              "quote": {
+                "USD": {
+                  "price": 3418.42,
+                  "percent_change_24h": 2.34,
+                  "percent_change_7d": -4.18,
+                  "percent_change_30d": 11.42,
+                  "percent_change_60d": 18.95,
+                  "percent_change_90d": 27.64
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

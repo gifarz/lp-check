@@ -1,5 +1,12 @@
-import type { ApiTraceEntry, DexPool, GlobalMarketSnapshot, OhlcvCandle } from '../types/cmc';
-import { buildFallbackCandles } from './ilMath';
+import type {
+  ApiTraceEntry,
+  AssetQuoteCheckpoints,
+  DexPool,
+  GlobalMarketSnapshot,
+  OhlcvCandle,
+  OhlcvSource,
+} from '../types/cmc';
+import { buildCheckpointAnchoredCandles, buildFallbackCandles } from './ilMath';
 
 type TraceListener = (traces: ApiTraceEntry[]) => void;
 
@@ -35,6 +42,13 @@ async function cmcGet<T>(
     const mode = (res.headers.get('X-CMC-Mode') as 'pro' | 'keyless') || 'keyless';
     const cached = res.headers.get('X-CMC-Cached') === 'true';
     const json = await res.json();
+    const statusObj = (json && typeof json === 'object' ? (json as Record<string, unknown>).status : null) as
+      | Record<string, unknown>
+      | null;
+    const creditCount =
+      statusObj && typeof statusObj.credit_count === 'number' ? statusObj.credit_count : undefined;
+    const cmcTimestamp =
+      statusObj && typeof statusObj.timestamp === 'string' ? statusObj.timestamp : undefined;
 
     pushTrace({
       endpoint,
@@ -42,6 +56,8 @@ async function cmcGet<T>(
       status: res.status,
       latencyMs,
       cached,
+      creditCount,
+      cmcTimestamp,
       summary,
       samplePayload: trimPayload(json),
     });
@@ -295,11 +311,114 @@ export async function fetchTopDexPools(networkSlug?: string): Promise<{
   };
 }
 
+export async function fetchAssetQuoteCheckpoints(
+  symbol: string
+): Promise<AssetQuoteCheckpoints | null> {
+  const clean = normalizeBaseSymbol(symbol);
+  if (!clean || clean === 'USDC' || clean === 'USDT' || clean === 'DAI') return null;
+
+  const qs = new URLSearchParams({ symbol: clean });
+  const res = await cmcGet<{ data?: Record<string, unknown> }>(
+    `/v2/cryptocurrency/quotes/latest?${qs.toString()}`,
+    `Fetch ${clean} real 24h/7d/30d/60d/90d checkpoints`
+  );
+
+  if (!res.ok || !res.data?.data) return null;
+  const raw = res.data.data[clean] || Object.values(res.data.data)[0];
+  const entry = (Array.isArray(raw) ? raw[0] : raw) as Record<string, unknown> | undefined;
+  const usd = ((entry?.quote as Record<string, unknown>)?.USD || {}) as Record<string, unknown>;
+  const price = Number(usd.price ?? 0);
+  if (price <= 0) return null;
+
+  return {
+    symbol: clean,
+    price,
+    pct24h: Number(usd.percent_change_24h ?? 0),
+    pct7d: Number(usd.percent_change_7d ?? 0),
+    pct30d: Number(usd.percent_change_30d ?? 0),
+    pct60d: Number(usd.percent_change_60d ?? 0),
+    pct90d: Number(usd.percent_change_90d ?? 0),
+    isLive: true,
+  };
+}
+
+export async function lookupDexPoolByContract(
+  networkSlug: string,
+  contractAddress: string
+): Promise<{ pool: DexPool | null; error?: string }> {
+  const addr = contractAddress.trim();
+  if (!addr) return { pool: null, error: 'Enter a valid DEX pair contract address.' };
+
+  const net = networkSlug === 'all' ? 'ethereum' : networkSlug;
+  const qs = new URLSearchParams({
+    network_slug: net,
+    contract_address: addr,
+  });
+
+  const res = await cmcGet<{ data?: unknown[]; status?: { error_message?: string } }>(
+    `/v4/dex/pairs/quotes/latest?${qs.toString()}`,
+    `Lookup custom DEX pair on ${capitalize(net)}`
+  );
+
+  if (!res.ok || !res.data?.data || !Array.isArray(res.data.data) || res.data.data.length === 0) {
+    return {
+      pool: null,
+      error:
+        res.data?.status?.error_message ||
+        `No CoinMarketCap DEX pair found for that contract on ${capitalize(net)}.`,
+    };
+  }
+
+  const item = res.data.data[0] as Record<string, unknown>;
+  const quoteArr = Array.isArray(item.quote) ? item.quote : [];
+  const usdQuote = (quoteArr[0] || {}) as Record<string, unknown>;
+  const priceUsd = Number(usdQuote.price ?? 0);
+  const liquidity = Math.max(1000, Number(usdQuote.liquidity ?? 0));
+  const volume24h = Number(usdQuote.volume_24h ?? 0);
+  const baseSymbol = String(item.base_asset_symbol || 'TOKEN').toUpperCase();
+  const quoteSymbol = String(item.quote_asset_symbol || 'USDC').toUpperCase();
+  const feeBps = inferFeeBps(String(item.dex_slug || ''), Number(item.fee ?? 0));
+  const estimatedApr = liquidity > 0 ? (volume24h / liquidity) * (feeBps / 10_000) * 365 * 100 : 0;
+
+  return {
+    pool: {
+      id: String(item.contract_address || addr),
+      name: `${baseSymbol} / ${quoteSymbol}`,
+      baseSymbol,
+      quoteSymbol,
+      baseUcid: Number(item.base_asset_ucid ?? 0) || undefined,
+      quoteUcid: Number(item.quote_asset_ucid ?? 0) || undefined,
+      dexName: formatDexName(String(item.dex_slug || 'DEX')),
+      networkSlug: String(item.network_slug || net),
+      networkName: capitalize(String(item.network_slug || net)),
+      contractAddress: String(item.contract_address || addr),
+      priceUsd: priceUsd > 0 ? priceUsd : 1,
+      priceChange24h: Number(usdQuote.percent_change_price_24h ?? 0),
+      volume24h,
+      liquidityUsd: liquidity,
+      feeTierBps: feeBps,
+      estimatedApr: Math.min(999, estimatedApr),
+      txns24h: Number(usdQuote.num_transactions_24h ?? 0),
+      isLive: true,
+    },
+  };
+}
+
 export async function fetchPoolOhlcv(
   pool: DexPool,
   days: number
-): Promise<{ candles: OhlcvCandle[]; source: 'dex-ohlcv' | 'crypto-ohlcv' | 'snapshot' }> {
-  // 1. Try CMC DEX v4 historical OHLCV with explicit time_start & time_end
+): Promise<{
+  candles: OhlcvCandle[];
+  source: OhlcvSource;
+  checkpoints: AssetQuoteCheckpoints | null;
+}> {
+  // Choose the volatile asset symbol if baseSymbol is a stablecoin (e.g. USDC / WETH -> ETH)
+  const targetSymbol =
+    ['USDC', 'USDT', 'DAI', 'USDE'].includes(pool.baseSymbol.toUpperCase())
+      ? normalizeBaseSymbol(pool.quoteSymbol)
+      : normalizeBaseSymbol(pool.baseSymbol);
+
+  // 1. Try CMC DEX v4 historical OHLCV
   if (pool.contractAddress) {
     const endDate = new Date();
     const startDate = new Date(endDate.getTime() - days * 86_400_000);
@@ -319,31 +438,41 @@ export async function fetchPoolOhlcv(
 
     const parsedDex = parseDexOhlcv(dexRes.data);
     if (dexRes.ok && parsedDex.length >= 5) {
-      return { candles: parsedDex, source: 'dex-ohlcv' };
+      return { candles: parsedDex, source: 'dex-ohlcv', checkpoints: null };
     }
   }
 
-  // 2. Fallback to CMC v2 cryptocurrency historical OHLCV (Startup tier)
-  const cleanSymbol = normalizeBaseSymbol(pool.baseSymbol);
+  // 2. Try CMC v2 cryptocurrency historical OHLCV (Startup+ tier)
   const cryptoQs = new URLSearchParams({
-    symbol: cleanSymbol,
+    symbol: targetSymbol,
     time_period: 'daily',
     interval: 'daily',
     count: String(days),
   });
   const cryptoRes = await cmcGet<{ data?: unknown }>(
     `/v2/cryptocurrency/ohlcv/historical?${cryptoQs.toString()}`,
-    `Fetch historical OHLCV for ${cleanSymbol} (${days}d)`
+    `Fetch historical OHLCV for ${targetSymbol} (${days}d)`
   );
 
-  const parsedCrypto = parseCryptoOhlcv(cryptoRes.data, cleanSymbol, pool.volume24h);
+  const parsedCrypto = parseCryptoOhlcv(cryptoRes.data, targetSymbol, pool.volume24h);
   if (cryptoRes.ok && parsedCrypto.length >= 5) {
-    return { candles: parsedCrypto, source: 'crypto-ohlcv' };
+    return { candles: parsedCrypto, source: 'crypto-ohlcv', checkpoints: null };
+  }
+
+  // 3. Anchor to REAL CoinMarketCap multi-window return checkpoints (24h/7d/30d/60d/90d) — works on all CMC Pro plans!
+  const checkpoints = await fetchAssetQuoteCheckpoints(targetSymbol);
+  if (checkpoints) {
+    return {
+      candles: buildCheckpointAnchoredCandles(pool, days, checkpoints),
+      source: 'cmc-checkpoints',
+      checkpoints,
+    };
   }
 
   return {
     candles: buildFallbackCandles(pool, days),
     source: 'snapshot',
+    checkpoints: null,
   };
 }
 

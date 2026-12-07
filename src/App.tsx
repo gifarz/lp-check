@@ -31,7 +31,7 @@ import {
   subscribeApiTraces,
 } from './lib/cmcClient';
 import { formatUsd } from './lib/ilMath';
-import type { ApiTraceEntry, DexPool, GlobalMarketSnapshot } from './types/cmc';
+import type { ApiTraceEntry, DexPool, GlobalMarketSnapshot, SimulationParams } from './types/cmc';
 
 const DISPLAY_WORD = ['L', 'I', 'Q', 'U', 'I', 'D'];
 const NAV_ITEMS = ['Overview', 'Pools', 'Simulator'] as const;
@@ -70,7 +70,13 @@ export default function App() {
   const [featuredPools, setFeaturedPools] = useState<DexPool[]>(FALLBACK_POOLS);
   const [poolsLive, setPoolsLive] = useState(false);
   const [selectedPool, setSelectedPool] = useState<DexPool>(FALLBACK_POOLS[0]);
-  const [initialNetwork, setInitialNetwork] = useState<string>('all');
+  const [initialNetwork, setInitialNetwork] = useState<string>(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('chain') || 'all';
+    } catch {
+      return 'all';
+    }
+  });
   const [globalMetrics, setGlobalMetrics] = useState<GlobalMarketSnapshot>({
     defiVolume24h: 11_420_000_000,
     defiMarketCap: 128_900_000_000,
@@ -87,7 +93,29 @@ export default function App() {
     mode: 'keyless',
   });
 
-  const [simulatorOpen, setSimulatorOpen] = useState(false);
+  const [simulatorOpen, setSimulatorOpen] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('sim') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [urlSimParams] = useState<Partial<SimulationParams> | undefined>(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('sim') !== '1') return undefined;
+      return {
+        depositUsd: Number(sp.get('deposit')) || undefined,
+        days: Number(sp.get('days')) || undefined,
+        feeTierBps: Number(sp.get('fee')) || undefined,
+        rangeMode: sp.get('mode') === 'full' ? 'full' : sp.get('mode') === 'concentrated' ? 'concentrated' : undefined,
+        lowerPct: sp.get('lower') ? Number(sp.get('lower')) : undefined,
+        upperPct: sp.get('upper') ? Number(sp.get('upper')) : undefined,
+      };
+    } catch {
+      return undefined;
+    }
+  });
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -976,6 +1004,8 @@ export default function App() {
         initialPools={featuredPools}
         initialPool={selectedPool}
         initialNetwork={initialNetwork}
+        initialParams={urlSimParams}
+        globalMetrics={globalMetrics}
         theme={theme}
         onToggleTheme={toggleTheme}
         onOpenInspector={() => setInspectorOpen(true)}

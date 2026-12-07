@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowsClockwise,
+  Check,
   CheckCircle,
   Code,
+  Copy,
   ShieldCheck,
   TerminalWindow,
   WarningCircle,
@@ -28,6 +30,7 @@ export function ApiInspectorDrawer({
   onRefresh,
 }: ApiInspectorDrawerProps) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -48,6 +51,22 @@ export function ApiInspectorDrawer({
       return next;
     });
   };
+
+  const copyCurl = async (t: ApiTraceEntry) => {
+    const cmd =
+      t.mode === 'pro'
+        ? `curl -sH "X-CMC_PRO_API_KEY: $CMC_API_KEY" -H "Accept: application/json" "${t.endpoint}"`
+        : `curl -sH "Accept: application/json" "${t.endpoint}"`;
+    try {
+      await navigator.clipboard.writeText(cmd);
+      setCopiedId(t.id);
+      window.setTimeout(() => setCopiedId((prev) => (prev === t.id ? null : prev)), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const totalCredits = traces.reduce((acc, t) => acc + (t.creditCount ?? 0), 0);
 
   return (
     <div
@@ -70,7 +89,7 @@ export function ApiInspectorDrawer({
                 CoinMarketCap Live API Inspector
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Real endpoint traces, latency, and response proofs
+                Verifiable endpoint receipts, credit counts, and copyable curl proofs
               </p>
             </div>
           </div>
@@ -126,7 +145,7 @@ export function ApiInspectorDrawer({
               Live Request Trace ({traces.length})
             </span>
             <span className="font-mono-data text-[11px] text-slate-400 dark:text-slate-500">
-              45s edge cache active
+              {totalCredits > 0 ? `${totalCredits} credits used · ` : ''}45s edge cache
             </span>
           </div>
 
@@ -139,6 +158,7 @@ export function ApiInspectorDrawer({
               {traces.map((t) => {
                 const isOk = t.status >= 200 && t.status < 300;
                 const isOpen = expandedIds.has(t.id);
+                const isCopied = copiedId === t.id;
                 return (
                   <div
                     key={t.id}
@@ -172,19 +192,38 @@ export function ApiInspectorDrawer({
                           {t.status || 'ERR'} · {t.mode.toUpperCase()}
                         </span>
                         <span className="font-mono-data text-[10px] text-slate-400 dark:text-slate-500">
-                          {t.latencyMs}ms {t.cached ? '· cached' : ''}
+                          {t.latencyMs}ms
+                          {typeof t.creditCount === 'number' ? ` · ${t.creditCount} cr` : ''}
+                          {t.cached ? ' · cached' : ''}
                         </span>
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => toggleExpanded(t.id)}
-                      className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#1B56B8] hover:underline dark:text-[#60A5FA]"
-                    >
-                      <Code size={13} />
-                      {isOpen ? 'Hide JSON response' : 'Inspect JSON response'}
-                    </button>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleExpanded(t.id)}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1B56B8] hover:underline dark:text-[#60A5FA]"
+                        >
+                          <Code size={13} />
+                          {isOpen ? 'Hide JSON' : 'Inspect JSON'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => copyCurl(t)}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-[#1B56B8] dark:text-slate-300 dark:hover:text-[#60A5FA]"
+                        >
+                          {isCopied ? <Check size={13} className="text-teal-600" /> : <Copy size={13} />}
+                          {isCopied ? 'Copied curl' : 'Copy curl'}
+                        </button>
+                      </div>
+                      {t.cmcTimestamp && (
+                        <span className="font-mono-data text-[10px] text-slate-400 dark:text-slate-500">
+                          {t.cmcTimestamp.replace('T', ' ').slice(0, 19)}Z
+                        </span>
+                      )}
+                    </div>
 
                     {isOpen && (
                       <pre className="font-mono-data mt-2 max-h-56 overflow-auto rounded-lg bg-[#0B1320] p-3 text-[11px] leading-relaxed text-slate-100 dark:bg-[#121212]">

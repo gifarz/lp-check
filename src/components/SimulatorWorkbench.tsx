@@ -2,19 +2,31 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowsClockwise,
+  Check,
   CheckCircle,
+  Compass,
   DownloadSimple,
   Info,
+  LinkSimple,
+  MagnifyingGlass,
   Moon,
   SlidersHorizontal,
+  Sparkle,
   Sun,
   TerminalWindow,
   TrendDown,
   TrendUp,
   Warning,
 } from '@phosphor-icons/react';
-import type { DexPool, OhlcvCandle, SimulationParams } from '../types/cmc';
-import { fetchPoolOhlcv, fetchTopDexPools } from '../lib/cmcClient';
+import type {
+  AssetQuoteCheckpoints,
+  DexPool,
+  GlobalMarketSnapshot,
+  OhlcvCandle,
+  OhlcvSource,
+  SimulationParams,
+} from '../types/cmc';
+import { fetchPoolOhlcv, fetchTopDexPools, lookupDexPoolByContract } from '../lib/cmcClient';
 import { formatPct, formatUsd, runLpSimulation } from '../lib/ilMath';
 import { EquityCurveChart } from './EquityCurveChart';
 import { TokenPairIcons } from './TokenPairIcons';
@@ -25,6 +37,8 @@ interface SimulatorWorkbenchProps {
   initialPools: DexPool[];
   initialPool: DexPool;
   initialNetwork: string;
+  initialParams?: Partial<SimulationParams>;
+  globalMetrics: GlobalMarketSnapshot;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   onOpenInspector: () => void;
@@ -39,12 +53,40 @@ const NETWORKS = [
   { slug: 'bsc', label: 'BNB Chain' },
 ];
 
+const SCENARIO_PRESETS: Array<{
+  id: string;
+  label: string;
+  desc: string;
+  patch: Partial<SimulationParams>;
+}> = [
+  {
+    id: 'crab-v3',
+    label: 'Crab Market (±15% v3)',
+    desc: 'Tight range maximizes fee capture',
+    patch: { depositUsd: 10_000, days: 60, rangeMode: 'concentrated', lowerPct: -15, upperPct: 15, compoundFees: false },
+  },
+  {
+    id: 'breakout-stress',
+    label: 'Breakout Stress (±10% v3)',
+    desc: 'Tests out-of-range IL risk',
+    patch: { depositUsd: 10_000, days: 90, rangeMode: 'concentrated', lowerPct: -10, upperPct: 10, compoundFees: false },
+  },
+  {
+    id: 'bluechip-v2',
+    label: 'Passive Full Range (v2)',
+    desc: '100% in range + auto compound',
+    patch: { depositUsd: 25_000, days: 90, rangeMode: 'full', compoundFees: true },
+  },
+];
+
 export function SimulatorWorkbench({
   open,
   onClose,
   initialPools,
   initialPool,
   initialNetwork,
+  initialParams,
+  globalMetrics,
   theme,
   onToggleTheme,
   onOpenInspector,
@@ -55,18 +97,26 @@ export function SimulatorWorkbench({
   const [loadingPools, setLoadingPools] = useState(false);
   const [loadingOhlcv, setLoadingOhlcv] = useState(false);
   const [candles, setCandles] = useState<OhlcvCandle[]>([]);
-  const [ohlcvSource, setOhlcvSource] = useState<'dex-ohlcv' | 'crypto-ohlcv' | 'snapshot'>('snapshot');
+  const [ohlcvSource, setOhlcvSource] = useState<OhlcvSource>('snapshot');
+  const [checkpoints, setCheckpoints] = useState<AssetQuoteCheckpoints | null>(null);
+
+  // Custom search / contract address lookup
+  const [queryInput, setQueryInput] = useState('');
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [lookupError, setLookupError] = useState('');
+  const [copiedShare, setCopiedShare] = useState(false);
+  const [activeScenario, setActiveScenario] = useState<string | null>(null);
 
   const requestSeqRef = useRef(0);
 
   const [params, setParams] = useState<SimulationParams>({
-    depositUsd: 10_000,
-    days: 90,
-    feeTierBps: initialPool.feeTierBps || 30,
-    rangeMode: 'concentrated',
-    lowerPct: -20,
-    upperPct: 25,
-    compoundFees: false,
+    depositUsd: initialParams?.depositUsd ?? 10_000,
+    days: initialParams?.days ?? 90,
+    feeTierBps: initialParams?.feeTierBps ?? initialPool.feeTierBps ?? 30,
+    rangeMode: initialParams?.rangeMode ?? 'concentrated',
+    lowerPct: initialParams?.lowerPct ?? -20,
+    upperPct: initialParams?.upperPct ?? 25,
+    compoundFees: initialParams?.compoundFees ?? false,
   });
 
   useEffect(() => {
@@ -106,6 +156,7 @@ export function SimulatorWorkbench({
         if (!active) return;
         setCandles(res.candles);
         setOhlcvSource(res.source);
+        setCheckpoints(res.checkpoints);
       })
       .finally(() => {
         if (active) setLoadingOhlcv(false);
@@ -126,6 +177,7 @@ export function SimulatorWorkbench({
 
   const handleNetworkChange = async (slug: string) => {
     setNetwork(slug);
+    setLookupError('');
     const seq = ++requestSeqRef.current;
     setLoadingPools(true);
     try {
@@ -140,10 +192,113 @@ export function SimulatorWorkbench({
     }
   };
 
+  const handlePoolSearchOrContract = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = queryInput.trim();
+    setLookupError('');
+    if (!raw) return;
+
+    // Detect EVM (0x...) or Solana (32-44 base58 chars) contract address -> live CMC DEX pair lookup!
+    const looksLikeEvm = /^0x[a-fA-F0-9]{40}$/.test(raw);
+    const looksLikeSol = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(raw);
+
+    if (looksLikeEvm || looksLikeSol) {
+      const targetChain = looksLikeSol ? 'solana' : network === 'all' ? 'ethereum' : network;
+      setLookupLoading(true);
+      try {
+        const res = await lookupDexPoolByContract(targetChain, raw);
+        if (res.pool) {
+          setWorkbenchPools((prev) => [res.pool!, ...prev.filter((p) => p.id !== res.pool!.id)]);
+          setSelectedPool(res.pool);
+          setQueryInput('');
+        } else {
+          setLookupError(res.error || 'Pair contract not found on CoinMarketCap DEX API.');
+        }
+      } finally {
+        setLookupLoading(false);
+      }
+      return;
+    }
+
+    // Otherwise filter loaded pools by ticker/DEX name
+    const match = workbenchPools.find(
+      (p) =>
+        p.name.toLowerCase().includes(raw.toLowerCase()) ||
+        p.dexName.toLowerCase().includes(raw.toLowerCase())
+    );
+    if (match) {
+      setSelectedPool(match);
+    } else {
+      setLookupError(`No loaded pool matched "${raw}". Try switching chains or paste a 0x / Solana pair contract.`);
+    }
+  };
+
+  const filteredPools = useMemo(() => {
+    const q = queryInput.trim().toLowerCase();
+    if (!q || q.startsWith('0x') || q.length > 24) return workbenchPools;
+    const matches = workbenchPools.filter(
+      (p) => p.name.toLowerCase().includes(q) || p.dexName.toLowerCase().includes(q)
+    );
+    return matches.length > 0 ? matches : workbenchPools;
+  }, [workbenchPools, queryInput]);
+
   const result = useMemo(
     () => runLpSimulation(selectedPool, candles, params),
     [selectedPool, candles, params]
   );
+
+  // Cross-endpoint CMC Regime Range Advisor (Fear & Greed + 30D/90D Drift + Pool Vol/TVL)
+  const regimeAdvice = useMemo(() => {
+    const fg = globalMetrics.fearGreedValue;
+    const drift30 = checkpoints ? Math.abs(checkpoints.pct30d) : Math.abs(result.priceChangePct);
+    const volToTvl = selectedPool.liquidityUsd > 0 ? selectedPool.volume24h / selectedPool.liquidityUsd : 0;
+
+    if (fg <= 25 || drift30 >= 28) {
+      return {
+        tone: 'caution' as const,
+        title: `High Drift Regime (${globalMetrics.fearGreedLabel} · ${fg}/100)`,
+        summary: `30D spot drift is ${drift30.toFixed(1)}%. Tight v3 bounds risk exiting range early and locking in Impermanent Loss. Use a wider ±35% band or Full Range (v2).`,
+        suggested: { rangeMode: 'concentrated' as const, lowerPct: -35, upperPct: 35 },
+        buttonLabel: 'Apply ±35% Wide v3',
+      };
+    }
+    if (volToTvl >= 1.2 && drift30 < 18) {
+      return {
+        tone: 'optimal' as const,
+        title: `High-Turnover Sweet Spot (${volToTvl.toFixed(2)}x Vol/TVL)`,
+        summary: `Strong pool volume relative to TVL with moderate ${drift30.toFixed(1)}% drift. A concentrated ±15% v3 range maximizes fee capture over HODL.`,
+        suggested: { rangeMode: 'concentrated' as const, lowerPct: -15, upperPct: 20 },
+        buttonLabel: 'Apply ±15%/+20% v3',
+      };
+    }
+    return {
+      tone: 'balanced' as const,
+      title: `Balanced Regime (${globalMetrics.fearGreedLabel} · ${fg}/100)`,
+      summary: `Moderate volatility (${drift30.toFixed(1)}% move) and ${volToTvl.toFixed(2)}x daily turnover. A balanced -20% / +25% v3 band balances fee APR with time in range.`,
+      suggested: { rangeMode: 'concentrated' as const, lowerPct: -20, upperPct: 25 },
+      buttonLabel: 'Apply -20%/+25% v3',
+    };
+  }, [checkpoints, globalMetrics.fearGreedLabel, globalMetrics.fearGreedValue, result.priceChangePct, selectedPool.liquidityUsd, selectedPool.volume24h]);
+
+  const handleCopyShareLink = async () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('sim', '1');
+    url.searchParams.set('chain', network);
+    url.searchParams.set('deposit', String(params.depositUsd));
+    url.searchParams.set('days', String(params.days));
+    url.searchParams.set('fee', String(params.feeTierBps));
+    url.searchParams.set('mode', params.rangeMode);
+    url.searchParams.set('lower', String(params.lowerPct));
+    url.searchParams.set('upper', String(params.upperPct));
+    window.history.replaceState({}, '', url.toString());
+    try {
+      await navigator.clipboard.writeText(url.toString());
+      setCopiedShare(true);
+      window.setTimeout(() => setCopiedShare(false), 2200);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   const handleExportCsv = () => {
     const header = 'date,spot_price,lp_with_fees,hodl_50_50,lp_no_fee,cumulative_fees,il_usd,in_range';
@@ -199,7 +354,7 @@ export function SimulatorWorkbench({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onToggleTheme}
@@ -208,6 +363,14 @@ export function SimulatorWorkbench({
               className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition-colors hover:border-[#1B56B8] hover:text-[#1B56B8] dark:border-white/15 dark:bg-[#272727] dark:text-slate-200 dark:hover:border-[#60A5FA] dark:hover:text-[#60A5FA]"
             >
               {theme === 'light' ? <Moon size={15} weight="duotone" /> : <Sun size={15} weight="duotone" />}
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyShareLink}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#1B56B8] hover:text-[#1B56B8] dark:border-white/15 dark:bg-[#272727] dark:text-slate-200 dark:hover:border-[#60A5FA] dark:hover:text-[#60A5FA]"
+            >
+              {copiedShare ? <Check size={15} className="text-teal-600" /> : <LinkSimple size={15} />}
+              {copiedShare ? 'Link Copied' : 'Share Replay'}
             </button>
             <button
               type="button"
@@ -230,9 +393,9 @@ export function SimulatorWorkbench({
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-        {/* Network Filter & Pool Selector Strip */}
-        <section className="mb-6">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        {/* Network Filter + Custom Contract/Ticker Search + 1-Click Scenarios */}
+        <section className="mb-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
               {NETWORKS.map((n) => (
                 <button
@@ -249,8 +412,67 @@ export function SimulatorWorkbench({
                 </button>
               ))}
             </div>
+
+            {/* Custom DEX Pair Contract or Ticker Search */}
+            <form onSubmit={handlePoolSearchOrContract} className="flex w-full max-w-md items-center gap-2">
+              <div className="relative flex-1">
+                <MagnifyingGlass
+                  size={14}
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400"
+                />
+                <input
+                  type="text"
+                  value={queryInput}
+                  onChange={(e) => {
+                    setQueryInput(e.target.value);
+                    setLookupError('');
+                  }}
+                  placeholder="Filter ticker (SOL, WETH) or paste 0x / Solana pool address"
+                  className="font-mono-data w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-3 pl-8 text-xs text-[#0B1320] placeholder:text-slate-400 focus:border-[#1B56B8] focus:outline-none dark:border-white/15 dark:bg-[#1F1F1F] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-[#60A5FA]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={lookupLoading}
+                className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1320] hover:border-[#1B56B8] hover:text-[#1B56B8] disabled:opacity-50 dark:border-white/15 dark:bg-[#272727] dark:text-slate-100 dark:hover:border-[#60A5FA]"
+              >
+                {lookupLoading ? 'Looking up...' : 'Lookup Pool'}
+              </button>
+            </form>
+          </div>
+
+          {lookupError && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+              {lookupError}
+            </div>
+          )}
+
+          {/* 1-Click Scenario Presets */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <Sparkle size={13} className="text-[#1B56B8] dark:text-[#60A5FA]" />
+              Quick Scenarios:
+            </span>
+            {SCENARIO_PRESETS.map((sc) => (
+              <button
+                key={sc.id}
+                type="button"
+                onClick={() => {
+                  setActiveScenario(sc.id);
+                  setParams((prev) => ({ ...prev, ...sc.patch }));
+                }}
+                title={sc.desc}
+                className={`rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
+                  activeScenario === sc.id
+                    ? 'border-[#1B56B8] bg-[#1B56B8]/10 text-[#1B56B8] dark:border-[#60A5FA] dark:bg-[#60A5FA]/15 dark:text-[#60A5FA]'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 dark:border-white/10 dark:bg-[#1F1F1F] dark:text-slate-300 dark:hover:border-white/30'
+                }`}
+              >
+                {sc.label}
+              </button>
+            ))}
             {loadingPools && (
-              <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                 <ArrowsClockwise size={14} className="animate-spin" />
                 Loading live CMC DEX pairs...
               </span>
@@ -258,7 +480,7 @@ export function SimulatorWorkbench({
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-            {workbenchPools.slice(0, 6).map((p) => {
+            {filteredPools.slice(0, 6).map((p) => {
               const active = p.id === selectedPool.id;
               return (
                 <button
@@ -320,12 +542,13 @@ export function SimulatorWorkbench({
                   max={10_000_000}
                   step={500}
                   value={params.depositUsd}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setActiveScenario(null);
                     setParams((prev) => ({
                       ...prev,
                       depositUsd: Math.max(100, Number(e.target.value) || 1000),
-                    }))
-                  }
+                    }));
+                  }}
                   className="font-mono-data w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold text-[#0B1320] focus:border-[#1B56B8] focus:bg-white focus:outline-none dark:border-white/15 dark:bg-[#272727] dark:text-slate-100 dark:focus:border-[#60A5FA]"
                 />
                 <div className="mt-2 flex gap-1.5">
@@ -333,7 +556,10 @@ export function SimulatorWorkbench({
                     <button
                       key={amt}
                       type="button"
-                      onClick={() => setParams((prev) => ({ ...prev, depositUsd: amt }))}
+                      onClick={() => {
+                        setActiveScenario(null);
+                        setParams((prev) => ({ ...prev, depositUsd: amt }));
+                      }}
                       className={`font-mono-data flex-1 rounded-md border py-1 text-[11px] font-medium ${
                         params.depositUsd === amt
                           ? 'border-[#1B56B8] bg-[#1B56B8]/10 text-[#1B56B8] dark:border-[#60A5FA] dark:bg-[#60A5FA]/15 dark:text-[#60A5FA]'
@@ -356,7 +582,10 @@ export function SimulatorWorkbench({
                     <button
                       key={d}
                       type="button"
-                      onClick={() => setParams((prev) => ({ ...prev, days: d }))}
+                      onClick={() => {
+                        setActiveScenario(null);
+                        setParams((prev) => ({ ...prev, days: d }));
+                      }}
                       className={`font-mono-data rounded-lg border py-1.5 text-xs font-medium ${
                         params.days === d
                           ? 'border-[#0B1320] bg-[#0B1320] text-white dark:border-slate-100 dark:bg-slate-100 dark:text-[#181818]'
@@ -400,7 +629,10 @@ export function SimulatorWorkbench({
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => setParams((prev) => ({ ...prev, rangeMode: 'full' }))}
+                    onClick={() => {
+                      setActiveScenario(null);
+                      setParams((prev) => ({ ...prev, rangeMode: 'full' }));
+                    }}
                     className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
                       params.rangeMode === 'full'
                         ? 'border-[#0B1320] bg-[#0B1320] text-white dark:border-slate-100 dark:bg-slate-100 dark:text-[#181818]'
@@ -411,7 +643,10 @@ export function SimulatorWorkbench({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setParams((prev) => ({ ...prev, rangeMode: 'concentrated' }))}
+                    onClick={() => {
+                      setActiveScenario(null);
+                      setParams((prev) => ({ ...prev, rangeMode: 'concentrated' }));
+                    }}
                     className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
                       params.rangeMode === 'concentrated'
                         ? 'border-[#0B1320] bg-[#0B1320] text-white dark:border-slate-100 dark:bg-slate-100 dark:text-[#181818]'
@@ -443,9 +678,10 @@ export function SimulatorWorkbench({
                       max={-5}
                       step={5}
                       value={params.lowerPct}
-                      onChange={(e) =>
-                        setParams((prev) => ({ ...prev, lowerPct: Number(e.target.value) }))
-                      }
+                      onChange={(e) => {
+                        setActiveScenario(null);
+                        setParams((prev) => ({ ...prev, lowerPct: Number(e.target.value) }));
+                      }}
                       className="w-full accent-[#1B56B8] dark:accent-[#60A5FA]"
                     />
                   </div>
@@ -461,9 +697,10 @@ export function SimulatorWorkbench({
                       max={100}
                       step={5}
                       value={params.upperPct}
-                      onChange={(e) =>
-                        setParams((prev) => ({ ...prev, upperPct: Number(e.target.value) }))
-                      }
+                      onChange={(e) => {
+                        setActiveScenario(null);
+                        setParams((prev) => ({ ...prev, upperPct: Number(e.target.value) }));
+                      }}
                       className="w-full accent-[#1B56B8] dark:accent-[#60A5FA]"
                     />
                   </div>
@@ -541,12 +778,31 @@ export function SimulatorWorkbench({
 
           {/* Right Results & Chart Column */}
           <section className="space-y-4 lg:col-span-8">
-            {ohlcvSource === 'snapshot' && !loadingOhlcv && (
+            {/* Data Provenance Strip */}
+            {!loadingOhlcv && ohlcvSource === 'cmc-checkpoints' && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 px-4 py-2.5 text-xs text-blue-950 dark:border-blue-500/30 dark:bg-blue-500/10 dark:text-blue-200">
+                <span className="inline-flex items-center gap-2">
+                  <CheckCircle size={16} weight="fill" className="shrink-0 text-[#1B56B8] dark:text-[#60A5FA]" />
+                  <span>
+                    Anchored to real CoinMarketCap return checkpoints (24h, 7d, 30d, 60d, 90d) from <code className="font-mono-data">/v2/cryptocurrency/quotes/latest</code>.
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenInspector}
+                  className="font-semibold underline hover:text-[#1B56B8] dark:hover:text-[#60A5FA]"
+                >
+                  Inspect API Receipt
+                </button>
+              </div>
+            )}
+
+            {!loadingOhlcv && ohlcvSource === 'snapshot' && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                 <span className="inline-flex items-center gap-2">
                   <Info size={16} className="shrink-0 text-amber-700 dark:text-amber-400" />
                   <span>
-                    Historical OHLCV endpoints require a Startup+ plan or returned empty for this pool; replaying deterministic candles anchored to live spot price ({formatUsd(selectedPool.priceUsd)}).
+                    Historical OHLCV unavailable on current tier; replaying deterministic candles anchored to live spot price ({formatUsd(selectedPool.priceUsd)}).
                   </span>
                 </span>
                 <button
@@ -558,6 +814,35 @@ export function SimulatorWorkbench({
                 </button>
               </div>
             )}
+
+            {/* Cross-Endpoint CMC Regime Range Advisor */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 dark:border-white/10 dark:bg-[#1F1F1F]">
+              <div className="flex items-start gap-2.5">
+                <Compass
+                  size={20}
+                  weight="duotone"
+                  className="mt-0.5 shrink-0 text-[#1B56B8] dark:text-[#60A5FA]"
+                />
+                <div>
+                  <div className="text-xs font-semibold text-[#0B1320] dark:text-slate-100">
+                    CMC Regime Range Advisor · {regimeAdvice.title}
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                    {regimeAdvice.summary}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveScenario(null);
+                  setParams((prev) => ({ ...prev, ...regimeAdvice.suggested }));
+                }}
+                className="shrink-0 rounded-lg border border-[#1B56B8]/30 bg-[#1B56B8]/10 px-3 py-1.5 text-xs font-semibold text-[#1B56B8] transition-colors hover:bg-[#1B56B8] hover:text-white dark:border-[#60A5FA]/30 dark:bg-[#60A5FA]/15 dark:text-[#60A5FA] dark:hover:bg-[#60A5FA] dark:hover:text-[#181818]"
+              >
+                {regimeAdvice.buttonLabel}
+              </button>
+            </div>
 
             {/* Verdict Banner */}
             <div
@@ -664,7 +949,7 @@ export function SimulatorWorkbench({
             {loadingOhlcv ? (
               <div className="flex h-72 items-center justify-center rounded-2xl border border-slate-200 bg-white text-sm text-slate-500 dark:border-white/10 dark:bg-[#1F1F1F] dark:text-slate-400">
                 <ArrowsClockwise size={18} className="mr-2 animate-spin text-[#1B56B8] dark:text-[#60A5FA]" />
-                Fetching CoinMarketCap historical OHLCV for {selectedPool.name}...
+                Fetching CoinMarketCap historical data for {selectedPool.name}...
               </div>
             ) : (
               <EquityCurveChart daily={result.daily} baseSymbol={selectedPool.baseSymbol} theme={theme} />

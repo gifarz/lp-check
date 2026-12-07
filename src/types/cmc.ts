@@ -29,6 +29,19 @@ export interface OhlcvCandle {
   volume: number;
 }
 
+export type OhlcvSource = 'dex-ohlcv' | 'crypto-ohlcv' | 'cmc-checkpoints' | 'snapshot';
+
+export interface AssetQuoteCheckpoints {
+  symbol: string;
+  price: number;
+  pct24h: number;
+  pct7d: number;
+  pct30d: number;
+  pct60d: number;
+  pct90d: number;
+  isLive: boolean;
+}
+
 export interface ApiTraceEntry {
   id: string;
   timestamp: string;
@@ -37,6 +50,8 @@ export interface ApiTraceEntry {
   status: number;
   latencyMs: number;
   cached: boolean;
+  creditCount?: number;
+  cmcTimestamp?: string;
   summary: string;
   samplePayload: unknown;
 }
@@ -58,8 +73,8 @@ export interface SimulationParams {
   days: number;
   feeTierBps: number;
   rangeMode: RangeMode;
-  lowerPct: number; // e.g. -20 means 20% below entry price
-  upperPct: number; // e.g. +20 means 20% above entry price
+  lowerPct: number;
+  upperPct: number;
   compoundFees: boolean;
 }
 
