@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Code, Key, X, CheckCircle, WarningCircle, TerminalWindow } from '@phosphor-icons/react';
+import {
+  ArrowsClockwise,
+  CheckCircle,
+  Code,
+  ShieldCheck,
+  TerminalWindow,
+  WarningCircle,
+  X,
+} from '@phosphor-icons/react';
 import type { ApiTraceEntry } from '../types/cmc';
-import { getSavedCmcKey, saveCmcKey } from '../lib/cmcClient';
 
 interface ApiInspectorDrawerProps {
   open: boolean;
@@ -9,7 +16,7 @@ interface ApiInspectorDrawerProps {
   traces: ApiTraceEntry[];
   apiMode: 'pro' | 'keyless';
   hasEnvKey: boolean;
-  onKeyUpdated: () => void;
+  onRefresh: () => void;
 }
 
 export function ApiInspectorDrawer({
@@ -18,10 +25,8 @@ export function ApiInspectorDrawer({
   traces,
   apiMode,
   hasEnvKey,
-  onKeyUpdated,
+  onRefresh,
 }: ApiInspectorDrawerProps) {
-  const [keyInput, setKeyInput] = useState(() => getSavedCmcKey());
-  const [savedMsg, setSavedMsg] = useState('');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
@@ -42,14 +47,6 @@ export function ApiInspectorDrawer({
       else next.add(id);
       return next;
     });
-  };
-
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    saveCmcKey(keyInput);
-    setSavedMsg(keyInput.trim() ? 'API key saved locally. Re-fetching live CMC data.' : 'Cleared local key.');
-    onKeyUpdated();
-    window.setTimeout(() => setSavedMsg(''), 3500);
   };
 
   return (
@@ -87,47 +84,39 @@ export function ApiInspectorDrawer({
           </button>
         </div>
 
-        {/* API Key Config Box */}
-        <div className="border-b border-slate-200 bg-[#F3F5F8] px-5 py-4 dark:border-white/10 dark:bg-[#181818]">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B1320] dark:text-slate-100">
-              <Key size={15} className="text-[#1B56B8] dark:text-[#60A5FA]" />
-              CMC API Connection
-            </span>
-            <span
-              className={`font-mono-data rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                apiMode === 'pro'
-                  ? 'bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-300'
-                  : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
-              }`}
-            >
-              {apiMode === 'pro'
-                ? hasEnvKey
-                  ? 'PRO API (Server Secret)'
-                  : 'PRO API (Browser Key)'
-                : 'KEYLESS PUBLIC API'}
-            </span>
+        {/* Server-Side Environment Connection Status (Read-Only) */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[#F3F5F8] px-5 py-3.5 dark:border-white/10 dark:bg-[#181818]">
+          <div className="flex items-center gap-2">
+            <ShieldCheck size={17} weight="duotone" className="text-[#1B56B8] dark:text-[#60A5FA]" />
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-[#0B1320] dark:text-slate-100">
+                  Server Proxy Connection
+                </span>
+                <span
+                  className={`font-mono-data rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    apiMode === 'pro'
+                      ? 'bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-300'
+                      : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                  }`}
+                >
+                  {hasEnvKey ? 'CMC PRO (.env)' : 'KEYLESS PUBLIC API'}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                Authenticated server side via <code className="font-mono-data">CMC_API_KEY</code> on <code className="font-mono-data">/api/cmc/*</code>.
+              </p>
+            </div>
           </div>
 
-          <form onSubmit={handleSave} className="flex gap-2">
-            <input
-              type="password"
-              value={keyInput}
-              onChange={(e) => setKeyInput(e.target.value)}
-              placeholder="Paste your CMC Startup / Pro API key..."
-              className="font-mono-data flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#1B56B8] focus:outline-none dark:border-white/15 dark:bg-[#272727] dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-[#60A5FA]"
-            />
-            <button
-              type="submit"
-              className="rounded-lg bg-[#0B1320] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1B56B8] dark:bg-slate-100 dark:text-[#181818] dark:hover:bg-[#60A5FA] dark:hover:text-white"
-            >
-              Connect
-            </button>
-          </form>
-          {savedMsg && <p className="mt-1.5 text-xs text-teal-700 dark:text-teal-400">{savedMsg}</p>}
-          <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-            Stored only in this browser session and forwarded securely via the <code className="font-mono-data">/api/cmc/*</code> proxy. Never committed to git.
-          </p>
+          <button
+            type="button"
+            onClick={onRefresh}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1320] transition-colors hover:border-[#1B56B8] hover:text-[#1B56B8] dark:border-white/15 dark:bg-[#272727] dark:text-slate-100 dark:hover:border-[#60A5FA] dark:hover:text-[#60A5FA]"
+          >
+            <ArrowsClockwise size={14} />
+            Refresh
+          </button>
         </div>
 
         {/* Endpoint Trace Log */}

@@ -5,4 +5,7 @@ dist
 .DS_Store
 *.tsbuildinfo
 .wrangler
+demo-video
+demo-remotion
+
 

@@ -1,8 +1,6 @@
 import type { ApiTraceEntry, DexPool, GlobalMarketSnapshot, OhlcvCandle } from '../types/cmc';
 import { buildFallbackCandles } from './ilMath';
 
-const STORAGE_KEY = 'lp_reality_cmc_key';
-
 type TraceListener = (traces: ApiTraceEntry[]) => void;
 
 const traceEntries: ApiTraceEntry[] = [];
@@ -25,41 +23,16 @@ export function subscribeApiTraces(listener: TraceListener): () => void {
   return () => traceListeners.delete(listener);
 }
 
-export function getSavedCmcKey(): string {
-  try {
-    return localStorage.getItem(STORAGE_KEY) || '';
-  } catch {
-    return '';
-  }
-}
-
-export function saveCmcKey(key: string): void {
-  try {
-    const trimmed = key.trim();
-    if (trimmed) {
-      localStorage.setItem(STORAGE_KEY, trimmed);
-    } else {
-      localStorage.removeItem(STORAGE_KEY);
-    }
-  } catch {
-    // ignore storage errors
-  }
-}
-
 async function cmcGet<T>(
   path: string,
   summary: string
 ): Promise<{ data: T | null; ok: boolean; mode: 'pro' | 'keyless' | 'fallback'; status: number }> {
-  const key = getSavedCmcKey();
-  const headers: Record<string, string> = {};
-  if (key) headers['X-User-CMC-Key'] = key;
-
   const start = performance.now();
   try {
-    const res = await fetch(`/api/cmc${path}`, { headers });
+    const res = await fetch(`/api/cmc${path}`);
     const latencyMs = Number(res.headers.get('X-CMC-Latency-Ms')) || Math.round(performance.now() - start);
     const endpoint = res.headers.get('X-CMC-Endpoint') || `https://pro-api.coinmarketcap.com${path}`;
-    const mode = (res.headers.get('X-CMC-Mode') as 'pro' | 'keyless') || (key ? 'pro' : 'keyless');
+    const mode = (res.headers.get('X-CMC-Mode') as 'pro' | 'keyless') || 'keyless';
     const cached = res.headers.get('X-CMC-Cached') === 'true';
     const json = await res.json();
 
@@ -102,19 +75,15 @@ function trimPayload(payload: unknown): unknown {
 
 export async function checkApiHealth(): Promise<{
   hasEnvKey: boolean;
-  hasUserKey: boolean;
   mode: 'pro' | 'keyless';
 }> {
-  const key = getSavedCmcKey();
-  const headers: Record<string, string> = {};
-  if (key) headers['X-User-CMC-Key'] = key;
   try {
-    const res = await fetch('/api/cmc/health', { headers });
+    const res = await fetch('/api/cmc/health');
     if (res.ok) return await res.json();
   } catch {
     // ignore
   }
-  return { hasEnvKey: false, hasUserKey: Boolean(key), mode: key ? 'pro' : 'keyless' };
+  return { hasEnvKey: false, mode: 'keyless' };
 }
 
 export const FALLBACK_POOLS: DexPool[] = [

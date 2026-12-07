@@ -26,15 +26,12 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   const cleanPath = subPath + url.search;
 
   if (subPath === '/health') {
-    const userKey = request.headers.get('x-user-cmc-key') || '';
     const hasEnvKey = Boolean(env.CMC_API_KEY && env.CMC_API_KEY.trim().length > 8);
-    const hasUserKey = userKey.trim().length > 8;
     return new Response(
       JSON.stringify({
         ok: true,
         hasEnvKey,
-        hasUserKey,
-        mode: hasEnvKey || hasUserKey ? 'pro' : 'keyless',
+        mode: hasEnvKey ? 'pro' : 'keyless',
       }),
       {
         status: 200,
@@ -44,9 +41,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   }
 
   const start = Date.now();
-  const userKey = (request.headers.get('x-user-cmc-key') || '').trim();
-  const envKey = (env.CMC_API_KEY || '').trim();
-  const apiKey = userKey || envKey;
+  const apiKey = (env.CMC_API_KEY || '').trim();
   const usePro = apiKey.length > 0;
   const canUseKeyless = KEYLESS_COMPATIBLE_PREFIXES.some((p) => subPath.startsWith(p));
 
@@ -56,7 +51,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         status: {
           error_code: 401,
           error_message:
-            'This endpoint requires a CoinMarketCap API key. Add your key in the CMC Key drawer.',
+            'This endpoint requires CMC_API_KEY configured in the server environment (.env / Cloudflare Pages secret).',
         },
       }),
       {

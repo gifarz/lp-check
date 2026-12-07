@@ -21,14 +21,14 @@ DeFi Liquidity Providers see headline `80% – 250% APR` numbers on DEX pools, b
 ```bash
 npm install
 cp .env.example .env.local
-# Add your CoinMarketCap API key to .env.local (or paste it inside the in-app CMC Key drawer)
+# Add your CoinMarketCap API key as CMC_API_KEY in .env.local (or as a Cloudflare Pages secret for production)
 npm run dev
 ```
 
 Open `http://localhost:5173`.
 - **Scroll down / ArrowDown** on the Hero stage to trigger the 3D camera orbit and 55-keyframe exponential-settle pool showcase.
 - Click **Launch LP Replay** or any pool card to open the full interactive **LP Reality Check Workbench**.
-- Click **CMC PRO / API Proof** in the header to inspect live CoinMarketCap requests and JSON responses.
+- Click **CMC PRO / API Trace** in the header to inspect live server-proxied CoinMarketCap requests and JSON responses.
 
 ## CoinMarketCap API Feedback Note
 - **What the API made possible:** Having both `/v4/dex/spot-pairs/latest` (on-chain pool liquidity, 24h volume, DEX metadata) and historical OHLCV under a single unified API made it possible to compute realistic fee-to-TVL yields alongside Impermanent Loss without stitching together three separate data providers. The Keyless Public API (`/public-api`) also made zero-config onboarding effortless.

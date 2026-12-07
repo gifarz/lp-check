@@ -33,26 +33,20 @@ function cmcApiProxyPlugin(envKey: string): Plugin {
         if (!req.url) return next();
 
         if (req.url === '/health' || req.url.startsWith('/health?')) {
-          const userKey = req.headers['x-user-cmc-key'];
-          const hasUserKey = typeof userKey === 'string' && userKey.trim().length > 8;
+          const hasEnvKey = Boolean(envKey && envKey.trim().length > 8);
           res.setHeader('Content-Type', 'application/json');
           res.end(
             JSON.stringify({
               ok: true,
-              hasEnvKey: Boolean(envKey && envKey.trim().length > 8),
-              hasUserKey,
-              mode: envKey || hasUserKey ? 'pro' : 'keyless',
+              hasEnvKey,
+              mode: hasEnvKey ? 'pro' : 'keyless',
             })
           );
           return;
         }
 
         const start = Date.now();
-        const headerKey = req.headers['x-user-cmc-key'];
-        const apiKey =
-          (typeof headerKey === 'string' && headerKey.trim()) ||
-          (envKey && envKey.trim()) ||
-          '';
+        const apiKey = (envKey && envKey.trim()) || '';
 
         const cleanPath = req.url.startsWith('/') ? req.url : `/${req.url}`;
         const pathOnly = cleanPath.split('?')[0];
@@ -67,7 +61,7 @@ function cmcApiProxyPlugin(envKey: string): Plugin {
               status: {
                 error_code: 401,
                 error_message:
-                  'This endpoint requires a CoinMarketCap API key. Add your key in the API Settings drawer or .env.local.',
+                  'This endpoint requires CMC_API_KEY configured in the server environment (.env).',
               },
               _meta: {
                 endpoint: `https://pro-api.coinmarketcap.com${cleanPath}`,

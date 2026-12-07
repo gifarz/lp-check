@@ -600,7 +600,7 @@ export default function App() {
               type="button"
               className="fg-status-pill"
               onClick={() => setInspectorOpen(true)}
-              title="Inspect live CoinMarketCap API calls and manage your API key"
+              title="Inspect live CoinMarketCap API calls and responses"
             >
               <span
                 style={{
@@ -610,7 +610,7 @@ export default function App() {
                   background: poolsLive || globalMetrics.isLive ? '#0D9488' : '#D97706',
                 }}
               />
-              {apiHealth.mode === 'pro' ? 'CMC PRO' : 'Connect CMC Key'} · {traces.length}
+              {apiHealth.mode === 'pro' ? 'CMC PRO' : 'API Trace'} · {traces.length}
             </button>
 
             <button
@@ -981,14 +981,14 @@ export default function App() {
         onOpenInspector={() => setInspectorOpen(true)}
       />
 
-      {/* Live CoinMarketCap API Proof & Key Settings Drawer */}
+      {/* Live CoinMarketCap API Proof Drawer */}
       <ApiInspectorDrawer
         open={inspectorOpen}
         onClose={() => setInspectorOpen(false)}
         traces={traces}
         apiMode={apiHealth.mode}
         hasEnvKey={apiHealth.hasEnvKey}
-        onKeyUpdated={loadLiveData}
+        onRefresh={loadLiveData}
       />
     </>
   );
